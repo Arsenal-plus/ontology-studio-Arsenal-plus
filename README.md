@@ -2,6 +2,8 @@
 
 [Открыть редактор](https://ontology.arsplus.online/) · [Скачать автономную версию для компьютера (ZIP)](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/releases/latest/download/ontograph-offline.zip)
 
+[Предложить улучшение или сообщить об ошибке](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/issues/new?template=suggestion.md) · [Как отправить правку (Pull Request)](CONTRIBUTING.md)
+
 Редактор онтологий на русском языке. В одной вкладке можно открыть OWL или Turtle, изменить модель и сохранить её на компьютере одним файлом. По умолчанию вход свободный. Веб-сервер раздаёт приложение, а чтение, проверка и запись модели происходят в браузере.
 
 ![Карточка закупки с заказчиком, поставщиком, товарами и договором](docs/editor.png)
