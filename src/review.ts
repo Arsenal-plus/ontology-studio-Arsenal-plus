@@ -1,4 +1,4 @@
-import { type Model, type Row, APP, str, parse, key } from "./graph";
+import { type Model, type Row, APP, str, parse, key, nTriples } from "./graph";
 export const steps = [
   "На проверке",
   "Нужны изменения",
@@ -72,7 +72,6 @@ export function diff(a: Row[], b: Row[]) {
   };
 }
 import { canonize } from "rdf-canonize";
-import { serialize } from "./graph";
 export const roles = {
   author: "Автор",
   expert: "Эксперт",
@@ -133,11 +132,8 @@ export async function api<T>(path: string, body?: object): Promise<T> {
   return data;
 }
 export async function fingerprint(m: Model) {
-  const ttl = serialize(
-    m.rows.filter((r) => r.p !== APP + "review"),
-    "ttl",
-  );
-  const canonical = await canonize(ttl, {
+  const triples = nTriples(m.rows.filter((r) => r.p !== APP + "review"));
+  const canonical = await canonize(triples, {
     algorithm: "RDFC-1.0",
     inputFormat: "application/n-quads",
     maxDeepIterations: 20000,

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Download, FileText, FolderOpen, Save } from "lucide-react";
 import { Modal, ErrorNote } from "./Editor";
-import type { Format } from "./graph";
+import { defaultFormat, type Format } from "./graph";
 
 export type SaveAction = "update" | "connect" | "create" | "download";
 
@@ -37,7 +37,7 @@ export function SaveDialog({
     clearError();
     setCopy(!copy);
   };
-  const [format, setFormat] = useState(fmt);
+  const [format, setFormat] = useState<Format>(defaultFormat);
   const [name, setName] = useState(filename.replace(/\.[^.]+$/, ""));
   const original = hasOriginal && (connected || canConnect);
   const direct = original && !copy;
@@ -58,7 +58,7 @@ export function SaveDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          save(action, format, name);
+          save(action, direct ? fmt : format, name);
         }}
       >
         <div className="pad formBody">
@@ -101,7 +101,7 @@ export function SaveDialog({
                 />
               </label>
               <div className="pair">
-                {(["owl", "ttl"] as const).map((f) => (
+                {(["ttl", "owl"] as const).map((f) => (
                   <button
                     className="choice"
                     type="button"
