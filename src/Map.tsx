@@ -401,9 +401,22 @@ export function MapView({
         className="mapArea dots"
         tabIndex={0}
         role="region"
-        aria-label="Карта связей. Стрелки перемещают карту, Enter открывает выбранную сущность."
+        aria-label="Карта связей. Стрелки перемещают карту, Enter открывает выбранную сущность, плюс и минус меняют масштаб, 0 умещает карту."
         ref={container}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            open(selected);
+            return;
+          }
+          if (["+", "=", "-", "0", "Home"].includes(e.key)) {
+            e.preventDefault();
+            if (e.key === "+" || e.key === "=") adjust(1.25);
+            else if (e.key === "-") adjust(0.8);
+            else fit();
+            return;
+          }
           const delta: Record<string, Position> = {
             ArrowUp: { x: 0, y: 60 },
             ArrowDown: { x: 0, y: -60 },
@@ -463,7 +476,7 @@ export function MapView({
             </defs>
             {data.edges.map((e) => (
               <polyline
-                key={e.item.id}
+                key={(e.item.parent ? "parent:" : "relation:") + e.item.id}
                 strokeDasharray={e.item.parent ? "6 5" : undefined}
                 points={e.points
                   .map((p: Position) => p.x + "," + p.y)
@@ -474,7 +487,7 @@ export function MapView({
           </svg>
           {data.edges.map((e) => (
             <button
-              key={e.item.id}
+              key={(e.item.parent ? "parent:" : "relation:") + e.item.id}
               disabled={e.item.parent}
               className="linkLabel"
               title={e.item.name}
@@ -517,6 +530,7 @@ export function MapView({
         <button className="icon" aria-label="Уместить карту" onClick={fit}>
           <Scan />
         </button>
+        <span className="zoomHint">Enter — открыть · 0 — уместить</span>
       </div>
     </div>
   );
