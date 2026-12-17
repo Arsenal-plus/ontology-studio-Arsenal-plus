@@ -61,17 +61,6 @@
 
 [Скачайте ontograph-offline.zip](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/releases/latest/download/ontograph-offline.zip). Распакуйте его и откройте **ontograph.html** в современном браузере с поддержкой WebAssembly. Браузеры с корпоративными ограничениями могут блокировать локальные HTML-файлы. В таком случае используйте локальный веб-сервер.
 
-После обновления `main` [GitHub Actions](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/actions/workflows/standalone.yml) запускает тесты, собирает автономный редактор и открывает его в Chrome без доступа к внешним доменам. Проверенный ZIP и контрольная сумма SHA-256 доступны в [выпусках](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/releases). В имени выпуска указан коммит исходного кода.
-
-Для самостоятельной сборки нужен Node.js 24 с npm.
-
-```sh
-npm ci
-npm run portable
-```
-
-Получится `release/ontograph.html`. Если локальные HTML-файлы заблокированы, выполните `npm start` и введите в адресной строке браузера `localhost:3000`. Команда раздаёт публичную сборку из `dist/`.
-
 ## Установка на свой сервер
 
 Потребуются Git, Docker и плагин Docker Compose v2 с поддержкой `--wait`.
