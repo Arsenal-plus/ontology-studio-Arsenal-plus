@@ -67,6 +67,7 @@ test("adding a link, its constraints and deleting the link", () => {
   const d = deletion(model, item);
   assert.equal(d.used.length, 0);
   assert.ok(!d.rows.some((t) => t.o === item.id));
+  assert.ok(!d.rows.some((t) => t.s === r.path || t.s === r.shape));
   assert.throws(() => saveItem(model, { ...item, min: 9, max: 2 }));
 });
 test("refuse DTD, malformed XML and cyclic inheritance", () => {
@@ -126,4 +127,65 @@ test("review proof never forwards extra properties from an imported file", () =>
   );
   assert.ok(entries[0].proof);
   assert.ok(!("extra" in entries[0].proof));
+});
+
+test("invalid SHACL counts are reported and cannot be overwritten silently", () => {
+  const m = index(demo);
+  const created = saveItem(m, {
+    kind: "relation",
+    owner: m.entities[0].id,
+    target: m.entities[1].id,
+    name: "проверяемое ограничение",
+    min: 0,
+    max: 1,
+  });
+  let model = index(created.rows);
+  const item = model.itemMap.get(created.id)!;
+  const path = model.rule(item.owner, item.id).path!;
+  model = index(
+    model.rows.map((t) =>
+      t.s === path && t.p === SH + "maxCount" ? { ...t, o: "много" } : t,
+    ),
+  );
+  const rule = model.rule(item.owner, item.id);
+  assert.equal(rule.invalid, true);
+  assert.equal(rule.complex, true);
+  assert.ok(
+    model.issues.some(
+      (issue) =>
+        issue.subject === item.id &&
+        issue.level === "error" &&
+        issue.message.includes("неотрицательному целому"),
+    ),
+  );
+  assert.throws(() => saveItem(model, { ...item, min: 1, max: 1 }));
+});
+
+test("deleting a property preserves custom annotations on its shape", () => {
+  const m = index(demo);
+  const created = saveItem(m, {
+    kind: "relation",
+    owner: m.entities[0].id,
+    target: m.entities[1].id,
+    name: "связь с примечанием",
+    min: 0,
+    max: 1,
+  });
+  let model = index(created.rows);
+  const item = model.itemMap.get(created.id)!;
+  const rule = model.rule(item.owner, item.id);
+  model = index([
+    ...model.rows,
+    str(rule.shape!, SH + "message", "Сохранить примечание", "ru"),
+  ]);
+  const result = deletion(model, item);
+  assert.ok(!result.rows.some((t) => t.s === rule.path));
+  assert.ok(
+    result.rows.some(
+      (t) =>
+        t.s === rule.shape &&
+        t.p === SH + "message" &&
+        t.o === "Сохранить примечание",
+    ),
+  );
 });
