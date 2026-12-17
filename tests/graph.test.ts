@@ -67,6 +67,7 @@ test("adding a link, its constraints and deleting the link", () => {
   const d = deletion(model, item);
   assert.equal(d.used.length, 0);
   assert.ok(!d.rows.some((t) => t.o === item.id));
+  assert.ok(!d.rows.some((t) => t.s === r.path || t.s === r.shape));
   assert.throws(() => saveItem(model, { ...item, min: 9, max: 2 }));
 });
 test("refuse DTD, malformed XML and cyclic inheritance", () => {
@@ -126,4 +127,152 @@ test("review proof never forwards extra properties from an imported file", () =>
   );
   assert.ok(entries[0].proof);
   assert.ok(!("extra" in entries[0].proof));
+});
+
+test("invalid SHACL counts are reported and cannot be overwritten silently", () => {
+  const m = index(demo);
+  const created = saveItem(m, {
+    kind: "relation",
+    owner: m.entities[0].id,
+    target: m.entities[1].id,
+    name: "проверяемое ограничение",
+    min: 0,
+    max: 1,
+  });
+  let model = index(created.rows);
+  const item = model.itemMap.get(created.id)!;
+  const path = model.rule(item.owner, item.id).path!;
+  model = index(
+    model.rows.map((t) =>
+      t.s === path && t.p === SH + "maxCount" ? { ...t, o: "много" } : t,
+    ),
+  );
+  const rule = model.rule(item.owner, item.id);
+  assert.equal(rule.invalid, true);
+  assert.equal(rule.complex, true);
+  assert.ok(
+    model.issues.some(
+      (issue) =>
+        issue.subject === item.id &&
+        issue.level === "error" &&
+        issue.message.includes("неотрицательному целому"),
+    ),
+  );
+  assert.throws(() => saveItem(model, { ...item, min: 1, max: 1 }));
+});
+
+test("deleting a property preserves custom annotations on its shape", () => {
+  const m = index(demo);
+  const created = saveItem(m, {
+    kind: "relation",
+    owner: m.entities[0].id,
+    target: m.entities[1].id,
+    name: "связь с примечанием",
+    min: 0,
+    max: 1,
+  });
+  let model = index(created.rows);
+  const item = model.itemMap.get(created.id)!;
+  const rule = model.rule(item.owner, item.id);
+  model = index([
+    ...model.rows,
+    str(rule.shape!, SH + "message", "Сохранить примечание", "ru"),
+  ]);
+  const result = deletion(model, item);
+  assert.ok(!result.rows.some((t) => t.s === rule.path));
+  assert.ok(
+    result.rows.some(
+      (t) =>
+        t.s === rule.shape &&
+        t.p === SH + "message" &&
+        t.o === "Сохранить примечание",
+    ),
+  );
+});
+
+const shapes = `
+  @prefix : <urn:test:> .
+  @prefix sh: <http://www.w3.org/ns/shacl#> .
+  @prefix owl: <http://www.w3.org/2002/07/owl#> .
+  @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+  :Order a owl:Class .
+  :number a owl:DatatypeProperty ; rdfs:domain :Order .
+  :OrderShape a sh:NodeShape ; sh:targetClass :Order ;
+    sh:property [ sh:path :number ; sh:maxCount 1 ] .
+`;
+
+test("deletion keeps a shape IRI still used as a predicate, datatype or object", () => {
+  for (const use of [
+    ':other :OrderShape "note" .',
+    ':other :ref "note"^^:OrderShape .',
+    ":other :ref :OrderShape .",
+  ]) {
+    const m = index(parse(shapes + use, "ttl"));
+    const d = deletion(m, m.itemMap.get("urn:test:number")!);
+    assert.deepEqual(d.used, []);
+    const after = index(d.rows);
+    assert.equal(after.get("urn:test:OrderShape", TYPE), SH + "NodeShape");
+    assert.equal(
+      after.get("urn:test:OrderShape", SH + "targetClass"),
+      "urn:test:Order",
+    );
+    assert.equal(after.all("urn:test:OrderShape", SH + "property").length, 0);
+    assert.deepEqual(
+      after.byS.get("urn:test:other"),
+      m.byS.get("urn:test:other"),
+    );
+  }
+});
+
+test("validate counts on every shape for the same property, in any order", () => {
+  const extra =
+    ":Second sh:targetClass :Order ; sh:property [ sh:path :number ; sh:minCount 1, 2 ] .";
+  const rows = parse(shapes + extra, "ttl");
+  for (const order of [rows, rows.slice().reverse()]) {
+    const m = index(order);
+    assert.equal(m.rule("urn:test:Order", "urn:test:number").invalid, true);
+    assert.ok(
+      m.issues.some(
+        (i) => i.subject === "urn:test:number" && i.level === "error",
+      ),
+    );
+  }
+});
+
+test("an inverted interval on a second shape is reported in either order", () => {
+  const rows = parse(
+    shapes +
+      ":Second sh:targetClass :Order ; sh:property [ sh:path :number ; sh:minCount 3 ; sh:maxCount 2 ] .",
+    "ttl",
+  );
+  for (const order of [rows, rows.slice().reverse()]) {
+    const m = index(order);
+    assert.ok(
+      m.issues.some(
+        (i) =>
+          i.subject === "urn:test:number" &&
+          i.message.includes("больше максимума"),
+      ),
+    );
+  }
+});
+
+test("SHACL counts require integer literals and accept signed zero", () => {
+  for (const [value, invalid] of [
+    ['"1"', true],
+    ['"1"@ru', true],
+    ["+1", false],
+    ["-0", false],
+    ["-1", true],
+    ["0", false],
+  ] as const) {
+    const m = index(
+      parse(shapes.replace("sh:maxCount 1", "sh:maxCount " + value), "ttl"),
+    );
+    assert.equal(
+      m.rule("urn:test:Order", "urn:test:number").invalid,
+      invalid,
+      value,
+    );
+  }
 });

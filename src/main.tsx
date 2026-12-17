@@ -392,6 +392,7 @@ function App({
     [other, compare] = useState<Model | null>(null);
   const [comparedHash, compareHash] = useState("");
   const [fileHandle, handle] = useState<FileRef | null>(null);
+  const ioLock = useRef(false);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -533,7 +534,8 @@ function App({
     otherMode = false,
     ref: FileRef | null = null,
   ) {
-    if (!file || (!otherMode && !leave())) return;
+    if (ioLock.current || !file || (!otherMode && !leave())) return;
+    ioLock.current = true;
     wait(true);
     fail("");
     try {
@@ -574,6 +576,7 @@ function App({
       show(otherMode ? "compare" : "open");
       fail((e as Error).message);
     } finally {
+      ioLock.current = false;
       wait(false);
     }
   }
@@ -598,6 +601,9 @@ function App({
   }
   const beginSave = () => popup("save");
   async function save(form: HTMLFormElement, overwrite = false) {
+    if (ioLock.current) return;
+    ioLock.current = true;
+    wait(true);
     try {
       const name = String(new FormData(form).get("file") || "")
         .trim()
@@ -622,7 +628,6 @@ function App({
         )
           return;
       }
-      wait(true);
       if (overwrite && fileHandle) {
         if ((await hash(await (await fileHandle.getFile()).text())) !== base)
           throw Error(
@@ -645,6 +650,7 @@ function App({
     } catch (e) {
       fail((e as Error).message);
     } finally {
+      ioLock.current = false;
       wait(false);
     }
   }
@@ -799,7 +805,27 @@ function App({
       <aside
         id="catalog"
         aria-label="Словарь сущностей"
+        aria-modal={drawer ? true : undefined}
+        role={drawer ? "dialog" : undefined}
         className={drawer ? "shown" : ""}
+        onKeyDown={(e) => {
+          if (!drawer || e.key !== "Tab") return;
+          const items = Array.from(
+            e.currentTarget.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.getClientRects().length > 0);
+          const first = items[0],
+            last = items.at(-1);
+          if (!first || !last) return;
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }}
       >
         <div className="brand">
           <ArsenalLogo />
@@ -1098,6 +1124,10 @@ function App({
                 ) : (
                   m.issues.map((v, i) => {
                     const t = m.itemMap.get(v.subject);
+                    const rule =
+                      t && t.kind !== "entity" ? m.rule(t.owner, t.id) : null;
+                    const invalidRule =
+                      rule && (rule.invalid || (rule.complex && rule.inverted));
                     return (
                       <div className="issue" key={i}>
                         <AlertTriangle className={v.level} />
@@ -1107,9 +1137,11 @@ function App({
                         </div>
                         <button
                           className="outline"
-                          onClick={() => (t ? itemEdit(t) : source())}
+                          onClick={() =>
+                            t && !invalidRule ? itemEdit(t) : source()
+                          }
                         >
-                          {t ? "Изменить" : "Исходный код"}
+                          {t && !invalidRule ? "Изменить" : "Исходный код"}
                         </button>
                       </div>
                     );
@@ -1405,7 +1437,9 @@ function App({
             </p>
             <p>
               Ctrl + S — сохранить, Ctrl + Z — отменить, / — поиск. Исходный код
-              открывается по кнопке формата внизу.
+              открывается по кнопке формата внизу. На карте стрелки сдвигают
+              область, Enter открывает выбранную сущность, + и − меняют масштаб,
+              а 0 умещает карту в окне.
             </p>
           </div>
         </Modal>
