@@ -34,6 +34,12 @@ main {
 .brandLinks a {
   min-height: 44px;
 }
+@media (max-width: 360px) {
+  .brandLinks {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+}
 form,
 label {
   min-width: 0;

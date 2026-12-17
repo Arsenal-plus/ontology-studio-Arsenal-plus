@@ -65,6 +65,7 @@ test("private instance, mandatory password change, permissions, signed lifecycle
       "https://arsplus.ru/",
       "https://itpartner.cc/",
       "https://t.me/my_it_news",
+      "https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus",
     ]) {
       assert.ok(loginPage.includes('href="' + url + '"'));
     }

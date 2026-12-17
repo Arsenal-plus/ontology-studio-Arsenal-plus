@@ -8,7 +8,7 @@
 
 [Карточка на телефоне](docs/mobile.png) · [Мобильное меню](docs/menu.png)
 
-В оформлении использованы [логотип Арсенал+](https://arsplus.ru/upload/arsenalcv_2.png), [значок сайта](https://arsplus.ru/upload/logo.svg) и шрифт Onest. Они включены в веб-сборку и автономный HTML. Ссылки на [Арсенал+](https://arsplus.ru/), [IT Партнёр](https://itpartner.cc/) и [Telegram-канал «IT-мир по-русски»](https://t.me/my_it_news) открываются в отдельной вкладке. На компьютере они находятся внизу окна, на телефоне в меню словаря.
+В оформлении использованы [логотип Арсенал+](https://arsplus.ru/upload/arsenalcv_2.png), [значок сайта](https://arsplus.ru/upload/logo.svg) и шрифт Onest. Они включены в веб-сборку и автономный HTML. Ссылки на [Арсенал+](https://arsplus.ru/), [IT Партнёр](https://itpartner.cc/), [Telegram-канал «IT-мир по-русски»](https://t.me/my_it_news) и [репозиторий на GitHub](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus) открываются в отдельной вкладке. На компьютере они находятся внизу окна, на телефоне в меню словаря.
 
 ## Начало работы
 

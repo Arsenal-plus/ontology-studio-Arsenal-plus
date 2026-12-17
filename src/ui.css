@@ -850,6 +850,7 @@ footer .counts {
 footer button {
   color: var(--accent);
   min-height: 30px;
+  white-space: nowrap;
 }
 footer button:hover {
   color: var(--accent);
@@ -1264,19 +1265,16 @@ footer .shortPrivacy,
     display: none;
   }
   aside > .brandLinks {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto auto;
     padding: 6px 0;
     border-top: 1px solid var(--line);
     justify-content: space-between;
-    gap: 2px 12px;
-    flex-wrap: wrap;
+    gap: 2px 8px;
     flex-shrink: 0;
   }
   aside > .brandLinks a {
     min-height: 36px;
-  }
-  aside > .brandLinks a:last-child {
-    width: 100%;
     justify-content: flex-start;
   }
   .brand {
@@ -1708,6 +1706,12 @@ footer .shortPrivacy,
   }
   footer .brandLinks {
     gap: 12px;
+  }
+  footer .fullPrivacy {
+    display: none;
+  }
+  footer .shortPrivacy {
+    display: inline;
   }
 }
 @media (max-width: 700px) {

@@ -130,6 +130,13 @@ function BrandLinks() {
         </svg>
         IT-мир по-русски
       </a>
+      <a
+        href="https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus"
+        {...external}
+        title="Репозиторий Онтографа на GitHub"
+      >
+        GitHub <ArrowUpRight aria-hidden="true" />
+      </a>
     </div>
   );
 }
