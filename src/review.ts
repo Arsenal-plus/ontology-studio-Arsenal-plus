@@ -38,14 +38,17 @@ export function record(m: Model, entry: Note) {
     throw Error("Для истории у модели должен быть заголовок owl:Ontology.");
   return [...m.rows, str(m.root, APP + "review", JSON.stringify(entry))];
 }
-export function loadFile(text: string, baseIri?: string) {
-  if (text.length > 12 * 1024 * 1024)
-    throw Error("Откройте файл размером до 12 МБ.");
+export function detectFormat(text: string) {
   const xml =
     /^\s*<(?:\?xml|[\w.-]+:RDF\b|RDF\s|!--|!DOCTYPE|[\w.:-]+\s+[^>]*xmlns[:=])/.test(
       text,
     );
-  const format = xml ? "owl" : "ttl";
+  return xml ? "owl" : "ttl";
+}
+export function loadFile(text: string, baseIri?: string) {
+  if (text.length > 12 * 1024 * 1024)
+    throw Error("Откройте файл размером до 12 МБ.");
+  const format = detectFormat(text);
   return {
     rows: parse(text, format, baseIri),
     format: format as "owl" | "ttl",

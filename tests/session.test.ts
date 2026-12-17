@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   clearSession,
+  rememberFile,
+  restoreFile,
   restoreSnapshot,
   saveSnapshot,
   saveView,
@@ -93,4 +95,72 @@ test("a failed save cannot silently restore the previous file", async () => {
     { name: "QuotaExceededError" },
   );
   assert.equal(await restoreSnapshot(model.login), undefined);
+});
+
+test("recover only this snapshot's file handle and unlink it on logout or reset", async () => {
+  const values = storage();
+  const entry = {
+    state: { previous: 1 },
+    replaceState(state: typeof this.state) {
+      this.state = state;
+    },
+  };
+  Object.defineProperty(globalThis, "history", {
+    configurable: true,
+    value: entry,
+  });
+  const ref = {
+    name: model.filename,
+    async getFile() {
+      throw Error("no implicit read");
+    },
+    async createWritable() {
+      throw Error("no implicit write");
+    },
+  };
+  const link = rememberFile(ref)!;
+  await saveSnapshot(
+    { ...model, diskKey: link.key },
+    new AbortController().signal,
+  );
+  const restored = (await restoreSnapshot(model.login))!;
+  assert.equal(restoreFile(restored)?.ref, ref);
+  assert.equal(restoreFile({ ...restored, demo: true }), null);
+  assert.equal(restoreFile({ ...restored, filename: "other.owl" }), null);
+  assert.equal(restoreFile({ ...restored, diskKey: undefined }), null);
+  assert.ok(![...values.values()].join("").includes('"ref":'));
+  rememberFile({ ...ref });
+  assert.equal(restoreFile(restored), null);
+  assert.equal(await restoreSnapshot("different account"), undefined);
+  assert.deepEqual(entry.state, { previous: 1, ontographFile: null });
+});
+
+test("unsupported handle cloning leaves a usable file and a recoverable model", async () => {
+  storage();
+  Object.defineProperty(globalThis, "history", {
+    configurable: true,
+    value: {
+      replaceState() {
+        throw new DOMException("Unsupported", "DataCloneError");
+      },
+    },
+  });
+  const ref = {
+    name: model.filename,
+    async getFile() {
+      throw Error("no read");
+    },
+    async createWritable() {
+      throw Error("no write");
+    },
+  };
+  const link = rememberFile(ref)!;
+  assert.equal(link.ref, ref);
+  await saveSnapshot(
+    { ...model, diskKey: link.key },
+    new AbortController().signal,
+  );
+  const restored = (await restoreSnapshot(model.login))!;
+  assert.deepEqual(restored.rows, model.rows);
+  assert.equal(restoreFile(restored), null);
 });

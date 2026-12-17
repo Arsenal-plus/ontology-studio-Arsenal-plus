@@ -1779,3 +1779,26 @@ footer .shortPrivacy,
     min-height: 195px;
   }
 }
+
+.saveTarget {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  overflow-wrap: anywhere;
+}
+.saveTarget > svg {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--soft);
+}
+.saveTarget p {
+  font-size: 0.85rem;
+}
+@media (max-width: 440px) {
+  .saveActions button {
+    flex: 1 1 100%;
+  }
+}

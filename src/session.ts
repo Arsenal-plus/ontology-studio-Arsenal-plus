@@ -1,10 +1,12 @@
 import type { Format, Row } from "./graph";
+import type { FileRef } from "./disk";
 
 export type Snapshot = {
   login: string;
   filename: string;
   fmt: Format;
   base: string;
+  diskKey?: string;
   dirty: boolean;
   demo: boolean;
   rows: Row[];
@@ -12,12 +14,46 @@ export type Snapshot = {
 type View = { selected: string; tab: number };
 export type Restored = Snapshot & View;
 
-// The browser owns the lifetime of these keys. Never fall back to storage
-// shared by other tabs, and never store a writable file handle.
+// No origin-wide storage. The graph and the browser's file handle belong to
+// the current tab. The handle is never serialized into a model or its JSON.
 const modelKey = "ontograph.model.v1";
 const viewKey = "ontograph.view.v1";
 
+export function rememberFile(ref: FileRef | null) {
+  const link = ref ? { key: crypto.randomUUID(), ref } : null;
+  try {
+    if (link || history.state?.ontographFile)
+      history.replaceState({ ...history.state, ontographFile: link }, "");
+  } catch {
+    // A browser can support file pickers but refuse to clone handles. The
+    // in-memory handle remains usable, and after reload we can reconnect.
+  }
+  return link;
+}
+
+export function restoreFile(model?: Restored) {
+  try {
+    const link = history.state?.ontographFile as ReturnType<
+      typeof rememberFile
+    >;
+    if (
+      model?.diskKey &&
+      !model.demo &&
+      model.base &&
+      link?.key === model.diskKey &&
+      link.ref?.name === model.filename &&
+      typeof link.ref.getFile === "function" &&
+      typeof link.ref.createWritable === "function"
+    )
+      return link;
+  } catch {
+    // Recover the model even when the browser discarded the file reference.
+  }
+  return null;
+}
+
 export function clearSession() {
+  rememberFile(null);
   try {
     sessionStorage.removeItem(modelKey);
     sessionStorage.removeItem(viewKey);
