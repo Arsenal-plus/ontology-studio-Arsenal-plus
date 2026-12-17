@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  clearSession,
+  restoreSnapshot,
+  saveSnapshot,
+  saveView,
+  type Snapshot,
+} from "../src/session";
+import { ref, str, TYPE, LABEL, OWL } from "../src/graph";
+
+const model: Snapshot = {
+  filename: "model.owl",
+  fmt: "owl",
+  login: "author",
+  base: "a".repeat(64),
+  dirty: true,
+  demo: false,
+  rows: [
+    ref("urn:item", TYPE, OWL + "Class"),
+    str("urn:item", LABEL, "Товар", "ru"),
+  ],
+};
+const view = { selected: "urn:item", tab: 1 };
+
+function storage(limit = Infinity) {
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => values.delete(key),
+      setItem(key: string, value: string) {
+        if (value.length > limit)
+          throw new DOMException("Full", "QuotaExceededError");
+        values.set(key, value);
+      },
+    },
+  });
+  return values;
+}
+
+test("recover a model including edits, file identity, current entity and view", async () => {
+  const values = storage();
+  await saveSnapshot(model, new AbortController().signal);
+  saveView(view);
+  assert.deepEqual(await restoreSnapshot(model.login), { ...model, ...view });
+  assert.equal(await restoreSnapshot("other"), undefined);
+  assert.equal(values.size, 0);
+});
+
+test("compress large snapshots and clear them on return to the example", async () => {
+  const values = storage(1024);
+  const large: Snapshot = {
+    ...model,
+    fmt: "ttl",
+    filename: "example.ttl",
+    dirty: false,
+    rows: [...model.rows, str("urn:other", LABEL, "Тест".repeat(10000))],
+  };
+  await saveSnapshot(large, new AbortController().signal);
+  assert.deepEqual((await restoreSnapshot(model.login))?.rows, large.rows);
+  saveView(view);
+  clearSession();
+  assert.equal(values.size, 0);
+});
+
+test("older compression cannot overwrite a more recent file", async () => {
+  storage(1024);
+  const writer = new AbortController();
+  const first = saveSnapshot(
+    { ...model, rows: Array(500).fill(model.rows[0]) },
+    writer.signal,
+  );
+  writer.abort();
+  await saveSnapshot(model, new AbortController().signal);
+  await first.catch((e) => assert.equal(e.name, "AbortError"));
+  assert.deepEqual((await restoreSnapshot(model.login))?.rows, model.rows);
+});
+
+test("a failed save cannot silently restore the previous file", async () => {
+  storage(1024);
+  await saveSnapshot(model, new AbortController().signal);
+  const rows = [
+    str(
+      "urn:other",
+      LABEL,
+      Array.from({ length: 100 }, () => crypto.randomUUID()).join(""),
+    ),
+  ];
+  await assert.rejects(
+    saveSnapshot({ ...model, rows }, new AbortController().signal),
+    { name: "QuotaExceededError" },
+  );
+  assert.equal(await restoreSnapshot(model.login), undefined);
+});

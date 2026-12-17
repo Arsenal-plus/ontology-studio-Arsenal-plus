@@ -1,5 +1,12 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import init from "oxigraph/web.js";
 import {
   Plus,
@@ -72,6 +79,13 @@ import { api, loadFile, roles, hash, notes, type User } from "./review";
 import { Timeline, Account, type Version } from "./Team";
 import { Assistant } from "./Assistant";
 import { Glyph, Nearby, MapView } from "./Map";
+import {
+  clearSession,
+  restoreSnapshot,
+  saveSnapshot,
+  saveView,
+  type Restored,
+} from "./session";
 
 const external = {
   target: "_blank",
@@ -335,28 +349,46 @@ function Properties({
   );
 }
 
-function App({ user, initial }: { user: User; initial: Row[] }) {
+function App({
+  user,
+  initial,
+  restored,
+  restoreFailed,
+}: {
+  user: User;
+  initial: Row[];
+  restored?: Restored;
+  restoreFailed: boolean;
+}) {
   const [versions, setVersions] = useState<Version[]>([
-    version(initial, "Открыт учебный пример"),
+    restored
+      ? version(restored.rows, "Восстановлено после обновления страницы")
+      : version(initial, "Открыт учебный пример"),
   ]);
   const [cursor, go] = useState(0),
-    [saved, setSaved] = useState(initial);
+    [saved, setSaved] = useState(
+      restored?.dirty ? [] : (restored?.rows ?? initial),
+    );
   const rows = versions[cursor].rows,
     m = useMemo(() => index(rows), [rows]);
-  const [selected, select] = useState("https://example.org/orders#Purchase"),
-    [tab, setTab] = useState(0);
-  const [demo, isDemo] = useState(true),
-    [filename, fileName] = useState("Закупки.owl"),
-    [base, setBase] = useState("");
+  const [selected, select] = useState(
+      restored?.selected ?? "https://example.org/orders#Purchase",
+    ),
+    [tab, setTab] = useState(restored?.tab ?? 0);
+  const [demo, isDemo] = useState(restored?.demo ?? true),
+    [filename, fileName] = useState(restored?.filename ?? "Закупки.owl"),
+    [base, setBase] = useState(restored?.base ?? "");
   const [query, search] = useState(""),
     [modal, show] = useState<Popup>(null),
     [editing, edit] = useState<EditState | null>(null);
-  const [toast, say] = useState(""),
+  const [toast, say] = useState(
+      restored ? "Модель восстановлена из копии в этой вкладке" : "",
+    ),
     [error, fail] = useState(""),
     [drawer, toggle] = useState(false),
     [busy, wait] = useState(false);
   const [code, codeSet] = useState(""),
-    [fmt, format] = useState<Format>("owl"),
+    [fmt, format] = useState<Format>(restored?.fmt ?? "owl"),
     [other, compare] = useState<Model | null>(null);
   const [comparedHash, compareHash] = useState("");
   const [fileHandle, handle] = useState<FileRef | null>(null);
@@ -381,6 +413,43 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
     finder = useRef<HTMLInputElement>(null);
   const x = m.entities.find((t) => t.id === selected) || m.entities[0];
   const dirty = rows !== saved;
+  const keepSnapshot = !demo || dirty;
+  const [recoveryError, setRecoveryError] = useState(restoreFailed);
+  const [restoredCopy, setRestoredCopy] = useState(!!restored);
+  const pendingWrite = useRef<AbortController | null>(null);
+  const alreadyStored = useRef(!!restored);
+  useLayoutEffect(() => {
+    // Keep an existing compressed snapshot intact during repeated reloads.
+    if (alreadyStored.current) {
+      alreadyStored.current = false;
+      return;
+    }
+    if (!keepSnapshot) {
+      clearSession();
+      return;
+    }
+    const writer = new AbortController();
+    pendingWrite.current = writer;
+    saveSnapshot(
+      { login: user.login, rows, filename, fmt, dirty, demo, base },
+      writer.signal,
+    )
+      .then(
+        () => {
+          if (!writer.signal.aborted) setRecoveryError(false);
+        },
+        () => {
+          if (!writer.signal.aborted) setRecoveryError(true);
+        },
+      )
+      .finally(() => {
+        if (pendingWrite.current === writer) pendingWrite.current = null;
+      });
+    return () => writer.abort();
+  }, [user.login, rows, filename, fmt, dirty, demo, base, keepSnapshot]);
+  useLayoutEffect(() => {
+    if (keepSnapshot) saveView({ selected, tab });
+  }, [keepSnapshot, selected, tab]);
   const project = m.title || filename.replace(/\.[^.]+$/, "");
   const results = useMemo(
     () =>
@@ -435,6 +504,8 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
     !dirty ||
     confirm("Есть несохранённые изменения. Закрыть модель без сохранения?");
   function replace(r: Row[], name: string, example = false, created = false) {
+    setRestoredCopy(false);
+    setRecoveryError(false);
     setVersions([
       version(
         r,
@@ -565,6 +636,7 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
         handle(null);
       }
       setSaved(rows);
+      setRestoredCopy(false);
       if (overwrite) setBase(await hash(text));
       fileName(overwrite ? filename : full);
       isDemo(false);
@@ -590,6 +662,7 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
     const warn = (e: BeforeUnloadEvent) => {
       if (
         dirty ||
+        (keepSnapshot && (recoveryError || pendingWrite.current)) ||
         editing ||
         (modal === "source" && code !== original.current)
       ) {
@@ -933,6 +1006,13 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             </button>
           </div>
         </header>
+        {recoveryError && (
+          <div className="error" role="alert">
+            {keepSnapshot
+              ? "Браузер не смог сохранить копию вкладки. Скачайте файл перед обновлением страницы."
+              : "Не удалось восстановить модель. Откройте файл с компьютера."}
+          </div>
+        )}
         <main id="main" ref={panel} className={tab === 1 ? "mapping" : ""}>
           {tab === 0 &&
             (x ? (
@@ -1104,6 +1184,8 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             if (!leave()) return;
             try {
               await api("logout", {});
+              pendingWrite.current?.abort();
+              clearSession();
               location.replace("/");
             } catch {
               say("Не удалось выйти. Попробуйте ещё раз.");
@@ -1142,8 +1224,8 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             </button>
             <p className="hint">
               <LockKeyhole />
-              Файл открывается на вашем устройстве. Сервер не получает его
-              содержимое.
+              Модель остаётся в браузере. Временная копия позволяет обновить
+              страницу. Сервер не получает содержимое файла.
             </p>
             <button className="outline" onClick={() => popup("new")}>
               <FilePlus2 />
@@ -1199,8 +1281,9 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
                 ))}
               </div>
               <p>
-                Один файл со всей моделью и правилами. Сохраните его в папке
-                проекта или передайте коллеге.
+                {restoredCopy
+                  ? "После обновления страницы вы работаете с копией из вкладки. Скачайте её, чтобы сохранить правки на компьютере. Оригинал на диске не изменится."
+                  : "Один файл со всей моделью и правилами. Сохраните его в папке проекта или передайте коллеге."}
               </p>
               {decision && (
                 <p className="hint">
@@ -1315,9 +1398,10 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             <h3>Как работать вместе</h3>
             <p>
               В истории оставьте комментарий и передайте сохранённый файл
-              коллеге. Для сверки правок используйте «Сравнить с файлом».
-              Изменения хранятся во вкладке до закрытия, поэтому скачайте
-              результат.
+              коллеге. Для сверки правок используйте «Сравнить с файлом». После
+              обновления страницы восстановятся модель и применённые правки.
+              Перед закрытием вкладки скачайте результат. Чтобы убрать временную
+              копию, откройте учебный пример.
             </p>
             <p>
               Ctrl + S — сохранить, Ctrl + Z — отменить, / — поиск. Исходный код
@@ -1390,7 +1474,26 @@ async function boot() {
       const bytes = Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0));
       await init({ module_or_path: bytes });
     } else await init();
-    root.render(<App user={user} initial={parse(sample, "ttl")} />);
+    let restored: Restored | undefined;
+    let restoreFailed = false;
+    const navigation = performance.getEntriesByType("navigation")[0] as
+      PerformanceNavigationTiming | undefined;
+    // A new tab may inherit a copy of the opener's sessionStorage.
+    if (navigation?.type === "reload") {
+      try {
+        restored = await restoreSnapshot(user.login);
+      } catch {
+        restoreFailed = true;
+      }
+    }
+    root.render(
+      <App
+        user={user}
+        initial={parse(sample, "ttl")}
+        restored={restored}
+        restoreFailed={restoreFailed}
+      />,
+    );
   } catch (e) {
     root.render(
       <div className="blank">
