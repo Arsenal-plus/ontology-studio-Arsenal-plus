@@ -292,7 +292,7 @@ function describeEdge(m: Model, edge: Edge) {
   const from = m.name(edge.owner);
   const to = m.name(edge.target);
   return edge.parent
-    ? `«${from}» — разновидность сущности «${to}»`
+    ? `«${from}» — ${edge.name} сущности «${to}»`
     : `«${from}» → ${edge.name} → «${to}»`;
 }
 function arrange(m: Model, focus: string) {
@@ -333,8 +333,10 @@ function arrange(m: Model, focus: string) {
       ids.get(e.owner)!,
       ids.get(e.target)!,
       {
-        width: Math.min(218, Math.max(84, e.name.length * 9 + 28)),
-        height: e.name.length > 20 ? 52 : 32,
+        width: e.parent
+          ? 0
+          : Math.min(218, Math.max(84, e.name.length * 9 + 28)),
+        height: e.parent ? 0 : e.name.length > 20 ? 52 : 32,
         labelpos: "c",
       },
       "e" + i,
@@ -497,7 +499,7 @@ export function MapView({
                 ")",
             }}
           >
-            <svg width={data.width} height={data.height} aria-hidden>
+            <svg width={data.width} height={data.height} role="presentation">
               <defs>
                 <Arrowhead id="end" />
                 <g className="parentArrow">
@@ -507,6 +509,8 @@ export function MapView({
               {data.edges.map((e) => (
                 <polyline
                   key={e.key}
+                  role={e.item.parent ? "img" : "presentation"}
+                  aria-label={e.item.parent ? e.description : undefined}
                   className={e.item.parent ? "parentArrow" : "relationArrow"}
                   strokeDasharray={e.item.parent ? parentDash : undefined}
                   points={e.points
@@ -516,38 +520,33 @@ export function MapView({
                 />
               ))}
             </svg>
-            {data.edges.map((e) => (
-              <button
-                key={e.key}
-                className={"linkLabel" + (e.item.parent ? " parentLabel" : "")}
-                aria-label={
-                  e.item.parent
-                    ? e.description
-                    : "Изменить связь " + e.description
-                }
-                style={{ left: e.x, top: e.y, maxWidth: e.width }}
-                onPointerEnter={(event) =>
-                  showHint(event.currentTarget, e.description)
-                }
-                onPointerLeave={(event) => {
-                  if (event.pointerType !== "touch") setHint(null);
-                }}
-                onFocus={(event) =>
-                  showHint(event.currentTarget, e.description)
-                }
-                onBlur={() => setHint(null)}
-                onClick={(event) => {
-                  if (e.item.parent)
-                    showHint(event.currentTarget, e.description);
-                  else {
+            {data.edges.map((e) => {
+              if (e.item.parent) return null;
+              return (
+                <button
+                  key={e.key}
+                  className="linkLabel"
+                  aria-label={"Изменить связь " + e.description}
+                  style={{ left: e.x, top: e.y, maxWidth: e.width }}
+                  onPointerEnter={(event) =>
+                    showHint(event.currentTarget, e.description)
+                  }
+                  onPointerLeave={(event) => {
+                    if (event.pointerType !== "touch") setHint(null);
+                  }}
+                  onFocus={(event) =>
+                    showHint(event.currentTarget, e.description)
+                  }
+                  onBlur={() => setHint(null)}
+                  onClick={() => {
                     setHint(null);
                     edit(m.itemMap.get(e.item.id)!);
-                  }
-                }}
-              >
-                <span>{e.item.name}</span>
-              </button>
-            ))}
+                  }}
+                >
+                  <span>{e.item.name}</span>
+                </button>
+              );
+            })}
             {data.nodes.map((n) => (
               <button
                 key={n.item.id}
