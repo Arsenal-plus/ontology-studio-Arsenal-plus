@@ -41,7 +41,6 @@ import {
   Ellipsis,
   ChevronsUpDown,
 } from "lucide-react";
-import "@fontsource-variable/manrope";
 import "./ui.css";
 import sample from "./demo.ttl?raw";
 import {
@@ -73,6 +72,67 @@ import { api, loadFile, roles, hash, notes, type User } from "./review";
 import { Timeline, Account, type Version } from "./Team";
 import { Assistant } from "./Assistant";
 import { Glyph, Nearby, MapView } from "./Map";
+
+const external = {
+  target: "_blank",
+  rel: "noopener noreferrer",
+  referrerPolicy: "no-referrer",
+} as const;
+
+function ArsenalLogo() {
+  return (
+    <a
+      className="arsenalLogo"
+      href="https://arsplus.ru/"
+      {...external}
+      title="Сайт Арсенал+ (откроется в новой вкладке)"
+    >
+      <img
+        src="./brand/arsenal-plus.png"
+        alt="Арсенал+"
+        width="1933"
+        height="218"
+      />
+    </a>
+  );
+}
+
+function BrandLinks() {
+  return (
+    <div
+      className="brandLinks"
+      role="group"
+      aria-label="Сайты и канал Арсенал+"
+    >
+      <a href="https://arsplus.ru/" {...external}>
+        arsplus.ru <ArrowUpRight aria-hidden="true" />
+      </a>
+      <a href="https://itpartner.cc/" {...external}>
+        IT Партнёр <ArrowUpRight aria-hidden="true" />
+      </a>
+      <a
+        href="https://t.me/my_it_news"
+        {...external}
+        aria-label="Telegram-канал IT-мир по-русски"
+        title="Telegram · @my_it_news"
+      >
+        <svg
+          className="telegram"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="12" />
+          <path
+            fill="white"
+            d="M5.2 11.6 17.9 6.7c.68-.24 1.06.06.93.95l-2.04 10.02c-.14.69-.61.89-1.21.48l-4.25-3.15c-.56-.4-.48-.67-.12-1.02l4.88-4.59c.24-.24.12-.44-.19-.25l-6.57 4.13c-.42.26-.81.3-1.23.17l-2.85-.92c-.68-.24-.66-.66-.05-.92Z"
+          />
+        </svg>
+        IT-мир по-русски
+      </a>
+    </div>
+  );
+}
 
 const restricted = import.meta.env.MODE === "private";
 const tabs = [
@@ -293,6 +353,21 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
     [other, compare] = useState<Model | null>(null);
   const [comparedHash, compareHash] = useState("");
   const [fileHandle, handle] = useState<FileRef | null>(null);
+  const drawerTrigger = useRef<HTMLButtonElement>(null);
+  const drawerClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!drawer) return;
+    const narrow = window.matchMedia("(max-width: 900px)");
+    const onResize = () => {
+      if (!narrow.matches) toggle(false);
+    };
+    narrow.addEventListener("change", onResize);
+    drawerClose.current?.focus({ preventScroll: true });
+    return () => {
+      narrow.removeEventListener("change", onResize);
+      drawerTrigger.current?.focus({ preventScroll: true });
+    };
+  }, [drawer]);
   const input = useRef<HTMLInputElement>(null),
     panel = useRef<HTMLElement>(null),
     finder = useRef<HTMLInputElement>(null);
@@ -618,7 +693,7 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
   );
   return (
     <div className="shell">
-      <a href="#main" className="skip">
+      <a href="#main" className="skip" inert={drawer}>
         Перейти к модели
       </a>
       <input
@@ -636,14 +711,23 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
         <button
           aria-label="Закрыть словарь"
           className="scrim"
+          tabIndex={-1}
           onClick={() => toggle(false)}
         />
       )}
-      <aside className={drawer ? "shown" : ""}>
+      <aside
+        id="catalog"
+        aria-label="Словарь сущностей"
+        className={drawer ? "shown" : ""}
+      >
         <div className="brand">
-          <img src="./mark.svg" width="36" height="36" alt="" />
-          Онтограф
+          <ArsenalLogo />
+          <span className="mobileProduct">
+            <img width="30" height="22" src="./mark.svg" alt="" />
+            Онтограф
+          </span>
           <button
+            ref={drawerClose}
             className="icon mobile"
             aria-label="Закрыть"
             onClick={() => toggle(false)}
@@ -681,7 +765,7 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             <Search />
             <input
               aria-label="Поиск сущности"
-              placeholder="Поиск…"
+              placeholder="Найти сущность…"
               ref={finder}
               value={query}
               onChange={(e) => search(e.target.value)}
@@ -766,20 +850,25 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             </button>
           )}
         </div>
+        <BrandLinks />
       </aside>
-      <div className="workspace">
+      <div className="workspace" inert={drawer}>
         <header>
           <div className="mobileTop">
             <button
               aria-label="Открыть словарь"
               className="icon mobile"
+              aria-expanded={drawer}
+              ref={drawerTrigger}
+              aria-controls="catalog"
               onClick={() => toggle(true)}
             >
               <Menu />
             </button>
-            <strong>{project}</strong>
+            <ArsenalLogo />
           </div>
-          <nav>
+          <div className="appName">Онтограф</div>
+          <nav aria-label="Разделы редактора">
             {tabs.map(([label, Icon], i) => (
               <button
                 key={label}
@@ -951,25 +1040,34 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             />
           )}
         </main>
-        <footer>
-          <span>
-            <LockKeyhole />
-            Файл остаётся на устройстве
-          </span>
-          <button
-            aria-label="Исходный код"
-            title="Исходный код"
-            onClick={source}
-          >
-            <FileCode2 />
-            {fmt.toUpperCase()}
-          </button>
-          <span>
-            {m.entities.length} сущн. · {m.relates.length} связ. ·{" "}
-            {m.props.filter((p) => p.kind === "attribute").length} свойств
-          </span>
-        </footer>
       </div>
+      <footer inert={drawer}>
+        <span className="privacy">
+          <LockKeyhole aria-hidden="true" />
+          <span className="fullPrivacy">Файл остаётся на устройстве</span>
+          <span className="shortPrivacy">На устройстве</span>
+        </span>
+        <button
+          className="mobileFile"
+          title={filename}
+          onClick={() => popup("menu")}
+        >
+          <span>{filename}</span>
+        </button>
+        <button
+          aria-label={"Исходный код " + fmt.toUpperCase()}
+          title="Исходный код"
+          onClick={source}
+        >
+          <FileCode2 />
+          {fmt.toUpperCase()}
+        </button>
+        <span className="counts">
+          {m.entities.length} сущн. · {m.relates.length} связ. ·{" "}
+          {m.props.filter((p) => p.kind === "attribute").length} свойств
+        </span>
+        <BrandLinks />
+      </footer>
       <div aria-live="polite" className={toast ? "toast" : "silent"}>
         {toast}
       </div>

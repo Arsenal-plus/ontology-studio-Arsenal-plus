@@ -9,12 +9,20 @@ const one = (ext) => {
 const b64 = (path) => readFileSync(path).toString("base64");
 const icon = "data:image/svg+xml;base64," + b64("dist/mark.svg");
 const wasm = b64(one(".wasm"));
-const css = readFileSync(one(".css"), "utf8").replace(
-  /url\(([^)]+\.woff2)\)/g,
+const fonts = readFileSync("dist/brand/style.css", "utf8").replace(
+  /url\(\s*["']?\.\/(onest-[a-z-]+\.woff2)["']?\s*\)/g,
   (_, src) =>
-    "url(data:font/woff2;base64," + b64("dist/assets/" + basename(src)) + ")",
+    "url(data:font/woff2;base64," + b64("dist/brand/" + basename(src)) + ")",
 );
-const script = readFileSync(one(".js"), "utf8").replaceAll("./mark.svg", icon);
+const css = readFileSync(one(".css"), "utf8");
+const script = readFileSync(one(".js"), "utf8")
+  .replaceAll("./mark.svg", icon)
+  .replaceAll(
+    "./brand/arsenal-plus.png",
+    "data:image/png;base64," + b64("dist/brand/arsenal-plus.png"),
+  );
+if (!script.includes("data:image/png;base64,") || fonts.includes(".woff2"))
+  throw Error("Brand assets were not embedded");
 const csp =
   "default-src 'none'; script-src data: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'";
 const html = readFileSync("dist/index.html", "utf8")
@@ -23,7 +31,11 @@ const html = readFileSync("dist/index.html", "utf8")
     '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">',
   )
   .replace("./mark.svg", icon)
-  .replace(/<link rel="stylesheet"[^>]+>/, () => "<style>" + css + "</style>")
+  .replace(
+    /<link rel="stylesheet"[^>]+>/g,
+    (tag) =>
+      "<style>" + (tag.includes("brand/style.css") ? fonts : css) + "</style>",
+  )
   .replace(
     /<script type="module"[^>]+><\/script>/,
     () =>
@@ -33,7 +45,11 @@ const html = readFileSync("dist/index.html", "utf8")
       Buffer.from(script).toString("base64") +
       '"></script>',
   );
-if (!html.includes('id="wasm"') || html.includes("./assets/"))
+if (
+  !html.includes('id="wasm"') ||
+  html.includes("./assets/") ||
+  !html.includes("data:font/woff2")
+)
   throw Error("Unexpected public build structure");
 mkdirSync("release", { recursive: true });
 writeFileSync("release/ontograph.html", html);

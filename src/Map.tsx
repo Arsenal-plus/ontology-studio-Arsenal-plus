@@ -22,6 +22,7 @@ import {
   Scan,
   ChevronRight,
   Link2,
+  ArrowRight,
   MapPin,
   BriefcaseBusiness,
   ClipboardList,
@@ -220,10 +221,22 @@ export function Nearby({
             const other = p.owner === x.id ? p.target : p.owner;
             return (
               <div className="listed" key={p.id}>
-                <button className="plain wrap" onClick={() => onEdit(p)}>
-                  <Link2 />
-                  {m.name(p.owner)} <strong>→ {p.name} →</strong>{" "}
-                  {m.name(p.target)}
+                <button
+                  className="plain relationRow"
+                  onClick={() => onEdit(p)}
+                  title={"Изменить связь «" + p.name + "»"}
+                >
+                  <span className="srOnly">Изменить связь</span>
+                  <Link2 aria-hidden="true" />
+                  <span className="relationText">
+                    <strong>{p.name}</strong>
+                    <span className="endpoints">
+                      <span>{m.name(p.owner)}</span>
+                      <ArrowRight aria-hidden="true" />
+                      <span className="srOnly">направление к</span>
+                      <span>{m.name(p.target)}</span>
+                    </span>
+                  </span>
                 </button>
                 {m.itemMap.has(other) && (
                   <button
@@ -274,15 +287,13 @@ function arrange(m: Model, focus: string) {
   const edges: Edge[] = [
     ...m.relates,
     ...m.entities.flatMap((t) =>
-      m
-        .parents(t.id)
-        .map((target) => ({
-          id: t.id + "|" + target,
-          owner: t.id,
-          target,
-          name: "вид",
-          parent: true,
-        })),
+      m.parents(t.id).map((target) => ({
+        id: t.id + "|" + target,
+        owner: t.id,
+        target,
+        name: "вид",
+        parent: true,
+      })),
     ),
   ].filter(
     (e) =>

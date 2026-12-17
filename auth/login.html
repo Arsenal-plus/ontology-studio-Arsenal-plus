@@ -3,16 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Вход · Онтограф</title>
+    <title>Вход · Онтограф Арсенал+</title>
+    <meta name="referrer" content="no-referrer" />
+    <link rel="stylesheet" href="/brand/style.css" />
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/auth/login.css" />
   </head>
   <body>
     <main>
       <div class="brand">
-        <img src="/mark.svg" height="38" width="38" alt="" />Онтограф
+        <a
+          class="arsenalLogo"
+          href="https://arsplus.ru/"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Сайт Арсенал+"
+        >
+          <img
+            src="/brand/arsenal-plus.png"
+            alt="Арсенал+"
+            width="1933"
+            height="218"
+        /></a>
       </div>
-      <h1>Вход в редактор</h1>
+      <h1>Вход в редактор «Онтограф»</h1>
       <p id="info">Войдите с учётной записью, которую выдал администратор.</p>
       <form>
         <label
@@ -48,6 +62,24 @@
         <button disabled>Войти</button>
       </form>
       <button id="back" hidden>Выйти</button>
+      <div class="brandLinks" role="group" aria-label="Сайты и канал Арсенал+">
+        <a href="https://arsplus.ru/" target="_blank" rel="noopener noreferrer"
+          >arsplus.ru</a
+        >
+        <a
+          href="https://itpartner.cc/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >IT Партнёр</a
+        >
+        <a
+          href="https://t.me/my_it_news"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Telegram-канал IT-мир по-русски"
+          >Telegram</a
+        >
+      </div>
     </main>
     <script src="/auth/login.js"></script>
   </body>

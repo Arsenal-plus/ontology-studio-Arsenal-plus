@@ -90,6 +90,7 @@ const isProof = (p) =>
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
   ".js": "text/javascript; charset=utf-8",
   ".woff2": "font/woff2",
   ".css": "text/css; charset=utf-8",
@@ -182,10 +183,15 @@ async function respond(req, res) {
     let file;
     if (pathname === "/" || pathname === "/index.html")
       file = me && !me.temporary ? "dist/index.html" : "auth/login.html";
+    else if (["/auth/login.css", "/auth/login.js"].includes(pathname))
+      file = pathname.slice(1);
     else if (
-      ["/auth/login.css", "/auth/login.js", "/mark.svg"].includes(pathname)
+      pathname === "/mark.svg" ||
+      /^\/brand\/(?:arsenal-plus\.png|style\.css|onest-(?:latin|cyrillic)(?:-ext)?\.woff2)$/.test(
+        pathname,
+      )
     )
-      file = pathname === "/mark.svg" ? "dist/mark.svg" : pathname.slice(1);
+      file = "dist" + pathname;
     else if (!me || me.temporary) return fail("Войдите в систему.", 401);
     else if (
       /^\/assets\/[a-zA-Z0-9_.-]+\.(js|css|woff2|wasm|svg)$/.test(pathname)

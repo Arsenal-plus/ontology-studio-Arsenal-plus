@@ -58,7 +58,18 @@ test("private instance, mandatory password change, permissions, signed lifecycle
       return { request, login };
     }
     const admin = client();
-    assert.match(await (await admin.request("/")).text(), /Вход в редактор/);
+    const loginPage = await (await admin.request("/")).text();
+    assert.match(loginPage, /Вход в редактор/);
+    assert.ok(loginPage.includes('src="/brand/arsenal-plus.png"'));
+    for (const url of [
+      "https://arsplus.ru/",
+      "https://itpartner.cc/",
+      "https://t.me/my_it_news",
+    ]) {
+      assert.ok(loginPage.includes('href="' + url + '"'));
+    }
+    assert.equal((await admin.request("/brand/access.sqlite")).status, 401);
+    assert.equal((await admin.request("/brand/editor.js")).status, 401);
     assert.equal((await admin.request("/assets/bundle.js")).status, 401);
     assert.equal((await admin.request("/api/users")).status, 403);
     await admin.login("owner", temp);
