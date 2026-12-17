@@ -1,5 +1,7 @@
 # Онтограф Арсенал+ (Arsplus.ru)
 
+[Открыть редактор](https://ontology.arsplus.online/) · [Скачать автономную версию для компьютера (ZIP)](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/releases/latest/download/ontograph-offline.zip)
+
 Редактор онтологий на русском языке. В одной вкладке можно открыть OWL или Turtle, изменить модель и сохранить её на компьютере одним файлом. По умолчанию вход свободный. Веб-сервер раздаёт приложение, а чтение, проверка и запись модели происходят в браузере.
 
 ![Карточка закупки с заказчиком, поставщиком, товарами и договором](docs/editor.png)
@@ -24,7 +26,9 @@
 
 ## Автономный редактор
 
-В [выпусках](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/releases) ищите архив **ontograph-offline.zip**. Распакуйте его и откройте **ontograph.html** в современном браузере с поддержкой WebAssembly. Браузеры с корпоративными ограничениями могут блокировать локальные HTML-файлы. В таком случае используйте локальный веб-сервер.
+[Скачайте ontograph-offline.zip](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/releases/latest/download/ontograph-offline.zip). Распакуйте его и откройте **ontograph.html** в современном браузере с поддержкой WebAssembly. Браузеры с корпоративными ограничениями могут блокировать локальные HTML-файлы. В таком случае используйте локальный веб-сервер.
+
+После обновления `main` [GitHub Actions](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/actions/workflows/standalone.yml) запускает тесты, собирает автономный редактор и открывает его в Chrome без доступа к внешним доменам. Проверенный ZIP и контрольная сумма SHA-256 доступны в [выпусках](https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/releases). В имени выпуска указан коммит исходного кода.
 
 Для самостоятельной сборки нужен Node.js 24 с npm.
 
