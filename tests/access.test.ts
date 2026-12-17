@@ -58,7 +58,21 @@ test("private instance, mandatory password change, permissions, signed lifecycle
       return { request, login };
     }
     const admin = client();
-    const loginPage = await (await admin.request("/")).text();
+    const loginResponse = await admin.request("/");
+    assert.equal(loginResponse.headers.get("x-frame-options"), "DENY");
+    assert.equal(
+      loginResponse.headers.get("cross-origin-opener-policy"),
+      "same-origin",
+    );
+    assert.equal(
+      loginResponse.headers.get("cross-origin-resource-policy"),
+      "same-origin",
+    );
+    assert.equal(
+      loginResponse.headers.get("permissions-policy"),
+      "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
+    );
+    const loginPage = await loginResponse.text();
     assert.match(loginPage, /Вход в редактор/);
     assert.ok(loginPage.includes('src="/brand/arsenal-plus.png"'));
     for (const url of [
