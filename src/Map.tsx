@@ -6,15 +6,6 @@ import {
   type CSSProperties,
 } from "react";
 import {
-  Building2,
-  Boxes,
-  FileText,
-  ShoppingBag,
-  Package,
-  Truck,
-  UsersRound,
-  Layers3,
-  Box,
   Network,
   List,
   Plus,
@@ -23,46 +14,15 @@ import {
   ChevronRight,
   Link2,
   ArrowRight,
-  MapPin,
-  BriefcaseBusiness,
-  ClipboardList,
-  Folder,
-  UserRound,
 } from "lucide-react";
 import { graphlib, layout } from "@dagrejs/dagre";
 import { type Item, type Model, type Position } from "./graph";
-const icons = [
-  ShoppingBag,
-  Building2,
-  Truck,
-  Package,
-  FileText,
-  UsersRound,
-  Layers3,
-  Box,
-  Boxes,
-  Network,
-  MapPin,
-  BriefcaseBusiness,
-  ClipboardList,
-  Folder,
-  UserRound,
-];
+import { entityIcon } from "./entityIcons";
+
 export function Glyph({ x, big = false }: { x: Item; big?: boolean }) {
-  const match = [
-    /закупк|заказ$|purchase/i,
-    /заказчик|компани|клиент|организац/i,
-    /поставщик|доставк/i,
-    /товар|продукт/i,
-    /договор|документ/i,
-    /сотрудник|команд/i,
-    /категори|сегмент/i,
-  ];
-  let i = match.findIndex((r) => r.test(x.name));
-  if (i < 0) i = 7 + ([...x.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 8);
-  const Icon = icons[i];
+  const { Icon, tone } = entityIcon(x.name, x.id);
   return (
-    <span aria-hidden className={"glyph c" + i + (big ? " big" : "")}>
+    <span aria-hidden className={"glyph glyph-" + tone + (big ? " big" : "")}>
       <Icon size={big ? 28 : 17} strokeWidth={1.85} />
     </span>
   );
