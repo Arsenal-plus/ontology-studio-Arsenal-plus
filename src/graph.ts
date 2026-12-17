@@ -1,17 +1,22 @@
 import * as rdf from "oxigraph";
+import { canonize } from "rdf-canonize";
+import { turtle } from "./turtle";
+import {
+  OWL,
+  RDFS,
+  XSD,
+  RDF,
+  SH,
+  APP,
+  TYPE,
+  LABEL,
+  DESC,
+  DOMAIN,
+  RANGE,
+  PARENT,
+} from "./vocab";
+export * from "./vocab";
 
-export const OWL = "http://www.w3.org/2002/07/owl#",
-  RDFS = "http://www.w3.org/2000/01/rdf-schema#",
-  XSD = "http://www.w3.org/2001/XMLSchema#",
-  RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-  SH = "http://www.w3.org/ns/shacl#",
-  APP = "urn:ontograph:";
-export const TYPE = RDF + "type",
-  LABEL = RDFS + "label",
-  DESC = RDFS + "comment",
-  DOMAIN = RDFS + "domain",
-  RANGE = RDFS + "range",
-  PARENT = RDFS + "subClassOf";
 export const kinds = {
   entity: OWL + "Class",
   attribute: OWL + "DatatypeProperty",
@@ -32,6 +37,7 @@ export const types: Record<string, string> = Object.fromEntries(
 );
 export type Kind = keyof typeof kinds;
 export type Format = "ttl" | "owl";
+export const defaultFormat: Format = "ttl";
 export type Row = {
   s: string;
   p: string;
@@ -150,12 +156,56 @@ function toQuad(t: Row) {
     t.dt ? rdf.literal(t.o, t.lang || rdf.namedNode(t.dt)) : node(t.o),
   );
 }
-export function serialize(rows: Row[], format: Format) {
+// The review protocol consumes N-Quads, independently of the human-facing format.
+export function nTriples(rows: Row[]) {
+  return rows.map((row) => toQuad(row).toString() + " .\n").join("");
+}
+
+// Parsing [] and RDF collections assigns fresh, random blank-node IDs. Only
+// statements touching blank nodes can affect their RDFC-1.0 identifiers.
+export async function serializeFile(
+  rows: Row[],
+  format: Format = defaultFormat,
+) {
+  if (format !== "ttl") return serialize(rows, format);
+  const linked = rows.filter(
+    (t) => t.s.startsWith("_:") || (!t.dt && t.o.startsWith("_:")),
+  );
+  if (!linked.length) return serialize(rows, format);
+  const ids = new Map<string, string>();
+  try {
+    await canonize(nTriples(linked), {
+      algorithm: "RDFC-1.0",
+      canonicalIdMap: ids,
+      inputFormat: "application/n-quads",
+      maxDeepIterations: 20000,
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    // Even a graph too complex for bounded canonicalization must be saveable.
+    return serialize(rows, format);
+  }
+  const rename = (id: string) => {
+    if (!id.startsWith("_:")) return id;
+    const stable = ids.get(id.slice(2));
+    if (!stable)
+      throw Error("Не удалось определить идентификатор пустого узла.");
+    return "_:" + stable;
+  };
+  return serialize(
+    rows.map((t) => {
+      const s = rename(t.s),
+        o = t.dt ? t.o : rename(t.o);
+      return s === t.s && o === t.o ? t : { ...t, s, o };
+    }),
+    format,
+  );
+}
+
+export function serialize(rows: Row[], format: Format = defaultFormat) {
   if (!rows.length) throw Error("Нет данных для сохранения.");
-  // Write Turtle as its N-Triples subset. Avoid store normalization of typed literals.
-  const triples = rows.map(toQuad);
   if (format === "ttl") {
-    const ttl = triples.map((t) => t.toString() + " .").join("\n") + "\n";
+    const ttl = turtle(rows);
     verify(rows, ttl, "ttl");
     return ttl;
   }

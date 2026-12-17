@@ -56,7 +56,8 @@ import {
   type Item,
   type Row,
   index,
-  serialize,
+  serializeFile,
+  defaultFormat,
   parse,
   newModel,
   types,
@@ -194,6 +195,7 @@ const browser = window as Window & {
 };
 const canConnect = window.self === window.top && !!browser.showOpenFilePicker;
 const canCreate = window.self === window.top && !!browser.showSaveFilePicker;
+const demoFilename = "Закупки." + defaultFormat;
 const inputTypes = [
   {
     description: "Онтология",
@@ -381,7 +383,7 @@ function App({
     ),
     [tab, setTab] = useState(restored?.tab ?? 0);
   const [demo, isDemo] = useState(restored?.demo ?? true),
-    [filename, fileName] = useState(restored?.filename ?? "Закупки.owl"),
+    [filename, fileName] = useState(restored?.filename ?? demoFilename),
     [base, setBase] = useState(restored?.base ?? "");
   const [query, search] = useState(""),
     [modal, show] = useState<Popup>(null),
@@ -393,7 +395,7 @@ function App({
     [drawer, toggle] = useState(false),
     [busy, wait] = useState(false);
   const [code, codeSet] = useState(""),
-    [fmt, format] = useState<Format>(restored?.fmt ?? "owl"),
+    [fmt, format] = useState<Format>(restored?.fmt ?? defaultFormat),
     [other, compare] = useState<Model | null>(null);
   const [comparedHash, compareHash] = useState("");
   const [disk, setDisk] = useState(() => restoreFile(restored));
@@ -523,6 +525,7 @@ function App({
     example = false,
     created = false,
     ref: FileRef | null = null,
+    fileFormat: Format = defaultFormat,
   ) {
     setRecoveryError(false);
     setVersions([
@@ -539,7 +542,7 @@ function App({
     fileName(name);
     setSaved(created ? [] : r);
     isDemo(example);
-    format(/\.ttl$/i.test(name) ? "ttl" : "owl");
+    format(fileFormat);
     search("");
     open(example ? "https://example.org/orders#Purchase" : "");
     close();
@@ -580,8 +583,7 @@ function App({
       }
       if (!otherMode) {
         const stamp = await hash(text);
-        replace(data.rows, file.name, false, false, ref);
-        format(data.format);
+        replace(data.rows, file.name, false, false, ref, data.format);
         setBase(stamp);
         say("Открыт файл " + file.name);
       } else {
@@ -669,7 +671,7 @@ function App({
         }
         const stamp = await writeModel(
           disk.ref,
-          serialize(rows, fmt),
+          await serializeFile(rows, fmt),
           original,
         );
         setBase(stamp);
@@ -682,7 +684,7 @@ function App({
       if (!stem || /[\\/:*?"<>|]/.test(stem))
         throw Error("Укажите допустимое имя файла.");
       const full = stem + "." + targetFormat;
-      const text = serialize(rows, targetFormat);
+      const text = await serializeFile(rows, targetFormat);
       if (new Blob([text]).size > maxFileBytes) {
         if (action === "create")
           throw Error("Файл больше 12 МБ. Скачайте его отдельной копией.");
@@ -741,13 +743,20 @@ function App({
     }
   }
   const original = useRef("");
-  const source = () => {
+  const source = async () => {
+    if (ioLock.current) return;
+    ioLock.current = true;
+    wait(true);
+    popup("source");
     try {
-      original.current = serialize(rows, fmt);
+      original.current = await serializeFile(rows, fmt);
       codeSet(original.current);
-      popup("source");
     } catch (e) {
+      close();
       say(String(e));
+    } finally {
+      wait(false);
+      ioLock.current = false;
     }
   };
   useEffect(() => {
@@ -827,7 +836,7 @@ function App({
             n,
             String(f.get("iri")).trim() || "urn:uuid:" + uid(),
           );
-          if (leave()) replace(r, n + ".owl", false, true);
+          if (leave()) replace(r, n + "." + defaultFormat, false, true);
         } catch (e) {
           fail((e as Error).message);
         }
@@ -1340,7 +1349,7 @@ function App({
               <strong>
                 {busy ? "Открываем…" : "Выберите файл или перетащите сюда"}
               </strong>
-              <span>OWL (RDF/XML) или Turtle (.ttl) · до 12 МБ</span>
+              <span>Turtle (.ttl) или OWL (RDF/XML) · до 12 МБ</span>
             </button>
             <p className="hint">
               <LockKeyhole />
@@ -1354,7 +1363,7 @@ function App({
             <button
               className="outline"
               onClick={() => {
-                if (leave()) replace(initial, "Закупки.owl", true);
+                if (leave()) replace(initial, demoFilename, true);
               }}
             >
               <Lightbulb />
@@ -1388,6 +1397,7 @@ function App({
           title={"Исходный код · " + fmt.toUpperCase()}
           wide
           close={() => {
+            if (busy) return;
             if (
               original.current === code ||
               confirm("Отменить изменения кода?")
@@ -1395,32 +1405,38 @@ function App({
               close();
           }}
         >
-          <div className="pad formBody">
-            <ErrorNote error={error} />
-            <textarea
-              className="code"
-              rows={17}
-              spellCheck={false}
-              aria-label="Код модели"
-              value={code}
-              onChange={(e) => codeSet(e.target.value)}
-            />
-            <div className="row">
-              <CopyText value={code} />
-              <button
-                className="primary"
-                onClick={() => {
-                  try {
-                    commit(parse(code, fmt), "Изменение исходного кода");
-                  } catch (e) {
-                    fail((e as Error).message);
-                  }
-                }}
-              >
-                Применить код
-              </button>
+          {busy ? (
+            <p className="pad" role="status">
+              Готовим исходный код…
+            </p>
+          ) : (
+            <div className="pad formBody">
+              <ErrorNote error={error} />
+              <textarea
+                className="code"
+                rows={17}
+                spellCheck={false}
+                aria-label="Код модели"
+                value={code}
+                onChange={(e) => codeSet(e.target.value)}
+              />
+              <div className="row">
+                <CopyText value={code} />
+                <button
+                  className="primary"
+                  onClick={() => {
+                    try {
+                      commit(parse(code, fmt), "Изменение исходного кода");
+                    } catch (e) {
+                      fail((e as Error).message);
+                    }
+                  }}
+                >
+                  Применить код
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </Modal>
       )}
       {modal === "compare" && (
