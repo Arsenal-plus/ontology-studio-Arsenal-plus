@@ -897,6 +897,12 @@ footer svg {
   padding: 4px;
   white-space: nowrap;
 }
+.zoomHint {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 520;
+  padding-inline: 7px;
+}
 .blank {
   display: flex;
   flex-direction: column;
@@ -1546,6 +1552,9 @@ footer .shortPrivacy,
   }
   .mapping {
     padding: 10px;
+  }
+  .zoomHint {
+    display: none;
   }
   .formBody input:not([type="checkbox"]),
   textarea,
