@@ -404,7 +404,13 @@ export function MapView({
         aria-label="Карта связей. Стрелки перемещают карту, Enter открывает выбранную сущность, плюс и минус меняют масштаб, 0 умещает карту."
         ref={container}
         onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
+          if (
+            e.target !== e.currentTarget ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.altKey
+          )
+            return;
           if (e.key === "Enter") {
             e.preventDefault();
             open(selected);

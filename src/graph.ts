@@ -270,6 +270,7 @@ export type Rule = {
   path?: string;
   complex: boolean;
   invalid: boolean;
+  inverted: boolean;
 };
 export function index(rows: Row[]) {
   const byS = new Map<string, Row[]>(),
@@ -339,7 +340,7 @@ export function index(rows: Row[]) {
   const owned = (s: string) => propertiesByOwner.get(s) || [];
   const incoming = (s: string) =>
     relates.filter((p) => all(p.id, RANGE).some((t) => t.o === s));
-  const shapeIndex = new Map<string, { shape: string; path: string }[]>();
+  const shapeIndex = new Map<string, ReturnType<typeof propertyShape>[]>();
   const pathUsage = new Map<string, number>();
   for (const t of rows)
     if (t.p === SH + "property")
@@ -349,25 +350,38 @@ export function index(rows: Row[]) {
     for (const path of all(t.s, SH + "property").map((t) => t.o)) {
       const k = ruleKey(t.o, get(path, SH + "path"));
       if (!shapeIndex.has(k)) shapeIndex.set(k, []);
-      shapeIndex.get(k)!.push({ shape: t.s, path });
+      shapeIndex.get(k)!.push(propertyShape(t.s, path));
     }
+  }
+  // null means no constraint, undefined means an invalid SHACL literal.
+  function count(path: string, predicate: string) {
+    const values = all(path, predicate);
+    if (!values.length) return null;
+    const [{ o, dt }] = values;
+    if (values.length !== 1 || dt !== XSD + "integer" || !/^[+-]?\d+$/.test(o))
+      return;
+    const n = Number(o);
+    if (Number.isSafeInteger(n) && n >= 0) return n || 0;
+  }
+  function propertyShape(shape: string, path: string) {
+    const min = count(path, SH + "minCount");
+    const max = count(path, SH + "maxCount");
+    return {
+      shape,
+      path,
+      min,
+      max,
+      invalid: min === undefined || max === undefined,
+      inverted: min != null && max != null && min > max,
+    };
   }
   function rule(s: string, p: string): Rule {
     const matches = shapeIndex.get(ruleKey(s, p)) || [];
-    const { shape, path } = matches[0] || {};
-    const minValues = all(path, SH + "minCount"),
-      maxValues = all(path, SH + "maxCount");
-    const validCount = (value: string) =>
-      /^\+?\d+$/.test(value) && Number.isSafeInteger(Number(value));
-    const invalid =
-      minValues.length > 1 ||
-      maxValues.length > 1 ||
-      [...minValues, ...maxValues].some((t) => !validCount(t.o));
-    const min = minValues[0] && validCount(minValues[0].o);
-    const max = maxValues[0] && validCount(maxValues[0].o);
+    const { shape, path, min, max } = matches[0] || {};
+    const invalid = matches.some((m) => m.invalid);
     return {
-      min: min ? Number(minValues[0].o) : 0,
-      max: maxValues.length ? (max ? Number(maxValues[0].o) : null) : null,
+      min: min ?? 0,
+      max: max ?? null,
       shape,
       path,
       complex:
@@ -379,6 +393,7 @@ export function index(rows: Row[]) {
         !!get(shape, SH + "deactivated") ||
         (pathUsage.get(path) || 0) > 1,
       invalid,
+      inverted: matches.some((m) => m.inverted),
     };
   }
   const namespace =
@@ -439,7 +454,7 @@ export function index(rows: Row[]) {
           "Для минимума и максимума укажите по одному неотрицательному целому числу. Исправьте ограничение в исходном коде.",
           "error",
         );
-      else if (r.max !== null && r.min > r.max)
+      else if (r.inverted)
         report(x.id, "Минимум значений больше максимума.", "error");
     }
   }
@@ -627,7 +642,10 @@ export function deletion(m: Model, x: Item) {
             (t.p === SH + "property" && t.o === r.path),
         );
       const referenced = m.rows.some(
-        (t) => t.s !== r.shape && !t.dt && t.o === r.shape,
+        (t) =>
+          t.p === r.shape ||
+          t.dt === r.shape ||
+          (t.s !== r.shape && !t.dt && t.o === r.shape),
       );
       if (simpleShape && !referenced) trash.add(r.shape!);
     }

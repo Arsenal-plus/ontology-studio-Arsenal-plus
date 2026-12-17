@@ -1030,8 +1030,10 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
                 ) : (
                   m.issues.map((v, i) => {
                     const t = m.itemMap.get(v.subject);
+                    const rule =
+                      t && t.kind !== "entity" ? m.rule(t.owner, t.id) : null;
                     const invalidRule =
-                      t && t.kind !== "entity" && m.rule(t.owner, t.id).invalid;
+                      rule && (rule.invalid || (rule.complex && rule.inverted));
                     return (
                       <div className="issue" key={i}>
                         <AlertTriangle className={v.level} />
