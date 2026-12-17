@@ -883,10 +883,75 @@ footer svg {
   overflow: hidden;
 }
 .fullMap {
+  --relation-line: #3269a6;
+  --parent-line: #08746d;
   display: flex;
   flex-direction: column;
   height: 100%;
   position: relative;
+  container-type: size;
+}
+.fullMap .panelHead {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
+.mapLegend,
+.mapLegend > span {
+  display: flex;
+  align-items: center;
+}
+.mapLegend {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 640;
+  gap: 22px;
+}
+.mapLegend > span {
+  gap: 9px;
+}
+.legendTitle,
+.mapLegend small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.mapLegend small {
+  display: block;
+}
+.relationArrow {
+  color: var(--relation-line);
+}
+.parentArrow {
+  color: var(--parent-line);
+}
+@container (max-width: 760px) {
+  .mapLegend .legendTitle {
+    display: none;
+  }
+}
+@container (max-width: 555px) {
+  .mapLegend {
+    width: 100%;
+    order: 1;
+    padding-top: 6px;
+    justify-content: center;
+  }
+}
+@container (max-width: 650px) {
+  .mapLegend {
+    font-size: 0.8125rem;
+    gap: 16px;
+  }
+  .mapLegend > span {
+    gap: 6px;
+  }
+  .mapLegend svg {
+    width: 34px;
+  }
+  .mapLegend small {
+    font-size: 0.75rem;
+  }
 }
 .mapArea {
   flex: 1;
@@ -899,10 +964,68 @@ footer svg {
 .mapArea:active {
   cursor: grabbing;
 }
+.mapViewport {
+  position: absolute;
+  inset: 0 0 70px;
+}
 .world {
   position: absolute;
   left: 50%;
   top: 50%;
+}
+.world .linkLabel {
+  width: max-content;
+  padding: 5px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--navy);
+  font-size: 0.9375rem;
+  line-height: 20px;
+  font-weight: 650;
+}
+.world .parentLabel {
+  border-color: #82bdb6;
+  color: #075d58;
+  background: #ebfaf7;
+  cursor: help;
+}
+.world .parentLabel:is(:hover, :focus-visible) {
+  border-color: var(--parent-line);
+  background: #d5f3ed;
+  color: #054f4a;
+  text-decoration: none;
+}
+.world .node span:not(.glyph),
+.world .linkLabel span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  line-height: 20px;
+}
+.edgeHint {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(600px, 94%);
+  padding: 9px 14px;
+  background: var(--navy);
+  color: white;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  text-align: center;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.edgeHint.belowEdge {
+  top: auto;
+  bottom: 8px;
 }
 .zoombar {
   position: absolute;
@@ -923,6 +1046,30 @@ footer svg {
   font-size: 0.75rem;
   font-weight: 520;
   padding-inline: 7px;
+}
+/* Keep the graph tall enough to read on landscape phones. */
+@container (max-height: 340px) and (min-width: 480px) {
+  .fullMap .panelHead {
+    min-height: 0;
+    padding-block: 4px;
+  }
+  .mapViewport {
+    inset: 0 110px 0 0;
+  }
+  .zoombar {
+    left: auto;
+    right: 8px;
+    bottom: 8px;
+    transform: none;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2px;
+    align-items: center;
+    justify-items: center;
+  }
+  .zoomHint {
+    display: none;
+  }
 }
 .blank {
   display: flex;

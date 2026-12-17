@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { index, parse } from "../src/graph";
-import { Nearby } from "../src/Map";
+import { MapView, Nearby } from "../src/Map";
 
 test("relation names edit links, only local entities navigate to cards", () => {
   const m = index(
@@ -36,4 +36,55 @@ test("relation names edit links, only local entities navigate to cards", () => {
     ["Order", "Order", "Product"],
   );
   assert.match(html, /<span>Unknown<\/span>/);
+});
+
+test("map distinguishes subclass arrows from named relations and explains their direction", () => {
+  const m = index(
+    parse(
+      `@prefix : <https://example.org/model#> .
+       @prefix owl: <http://www.w3.org/2002/07/owl#> .
+       @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+       :Laptop a owl:Class ; rdfs:label "Ноутбук"@ru ; rdfs:subClassOf :Computer .
+       :Computer a owl:Class ; rdfs:label "Компьютер"@ru .
+       :Order a owl:Class ; rdfs:label "Заказ"@ru .
+       :includes a owl:ObjectProperty ; rdfs:label "включает"@ru ;
+         rdfs:domain :Order ; rdfs:range :Laptop .`,
+      "ttl",
+    ),
+  );
+  const html = renderToStaticMarkup(
+    createElement(MapView, {
+      m,
+      selected: "https://example.org/model#Laptop",
+      open() {},
+      edit() {},
+    }),
+  );
+  const [header, graph] = html.split('class="world"');
+  assert.match(header, /aria-label="Легенда карты"/);
+  assert.match(header, /Связь/);
+  assert.match(header, /Разновидность .*от частного к общему/);
+  const arrows = graph.match(/<polyline[^>]*>/g)!;
+  assert.equal(arrows.length, 2);
+  assert.match(
+    arrows.find((a) => a.includes("parentArrow"))!,
+    /stroke-dasharray=/,
+  );
+  assert.doesNotMatch(
+    arrows.find((a) => a.includes("relationArrow"))!,
+    /stroke-dasharray=/,
+  );
+  const hierarchy = graph.match(
+    /<button[^>]*parentLabel[^>]*>.*?<\/button>/,
+  )![0];
+  assert.doesNotMatch(hierarchy, /disabled/);
+  assert.match(
+    hierarchy,
+    /aria-label="«Ноутбук» — разновидность сущности «Компьютер»"/,
+  );
+  assert.match(hierarchy, />разновидность</);
+  assert.match(
+    graph,
+    /aria-label="Изменить связь «Заказ» → включает → «Ноутбук»"/,
+  );
 });
