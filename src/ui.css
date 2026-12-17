@@ -984,18 +984,6 @@ footer svg {
   line-height: 20px;
   font-weight: 650;
 }
-.world .parentLabel {
-  border-color: #82bdb6;
-  color: #075d58;
-  background: #ebfaf7;
-  cursor: help;
-}
-.world .parentLabel:is(:hover, :focus-visible) {
-  border-color: var(--parent-line);
-  background: #d5f3ed;
-  color: #054f4a;
-  text-decoration: none;
-}
 .world .node span:not(.glyph),
 .world .linkLabel span {
   display: -webkit-box;

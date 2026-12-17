@@ -38,7 +38,7 @@ test("relation names edit links, only local entities navigate to cards", () => {
   assert.match(html, /<span>Unknown<\/span>/);
 });
 
-test("map distinguishes subclass arrows from named relations and explains their direction", () => {
+test("map shows subclass arrows without badges and keeps named relations editable", () => {
   const m = index(
     parse(
       `@prefix : <https://example.org/model#> .
@@ -66,23 +66,20 @@ test("map distinguishes subclass arrows from named relations and explains their 
   assert.match(header, /Разновидность .*от частного к общему/);
   const arrows = graph.match(/<polyline[^>]*>/g)!;
   assert.equal(arrows.length, 2);
+  const hierarchy = arrows.find((a) => a.includes("parentArrow"))!;
+  assert.match(hierarchy, /stroke-dasharray=/);
+  assert.match(hierarchy, /role="img"/);
   assert.match(
-    arrows.find((a) => a.includes("parentArrow"))!,
-    /stroke-dasharray=/,
+    hierarchy,
+    /aria-label="«Ноутбук» — разновидность сущности «Компьютер»"/,
   );
   assert.doesNotMatch(
     arrows.find((a) => a.includes("relationArrow"))!,
     /stroke-dasharray=/,
   );
-  const hierarchy = graph.match(
-    /<button[^>]*parentLabel[^>]*>.*?<\/button>/,
-  )![0];
-  assert.doesNotMatch(hierarchy, /disabled/);
-  assert.match(
-    hierarchy,
-    /aria-label="«Ноутбук» — разновидность сущности «Компьютер»"/,
-  );
-  assert.match(hierarchy, />разновидность</);
+  assert.doesNotMatch(graph, /parentLabel|>разновидность</);
+  assert.equal(graph.match(/class="linkLabel"/g)?.length, 1);
+  assert.match(graph, />включает</);
   assert.match(
     graph,
     /aria-label="Изменить связь «Заказ» → включает → «Ноутбук»"/,
