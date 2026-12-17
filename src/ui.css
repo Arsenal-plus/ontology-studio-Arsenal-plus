@@ -655,14 +655,15 @@ main {
 }
 .line path,
 .world polyline {
-  stroke: #6d8bb1;
-  stroke-width: 1.65;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
   fill: none;
 }
 .world > svg,
 .mini > svg,
 .mini .line {
-  color: #6d8bb1;
+  color: #3269a6;
 }
 .linkLabel {
   position: absolute;
@@ -684,6 +685,10 @@ main {
   color: var(--accent);
   background: var(--soft);
   text-decoration: underline;
+}
+.branch:is(:hover, :focus-within) .line path {
+  color: var(--accent);
+  stroke-width: 2.5;
 }
 .listed,
 .tr {

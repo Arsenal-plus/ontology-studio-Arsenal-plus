@@ -67,6 +67,21 @@ export function Glyph({ x, big = false }: { x: Item; big?: boolean }) {
     </span>
   );
 }
+function Arrowhead({ id }: { id: string }) {
+  return (
+    <marker
+      id={id}
+      markerUnits="userSpaceOnUse"
+      markerWidth="12"
+      markerHeight="12"
+      refX="12"
+      refY="6"
+      orient="auto"
+    >
+      <path fill="currentColor" d="M0 0 L12 6 L0 12 L2 6 Z" />
+    </marker>
+  );
+}
 export function Nearby({
   m,
   x,
@@ -117,7 +132,7 @@ export function Nearby({
       </a>
     );
   }
-  const height = Math.max(sources.length, targets.length) > 2 ? 265 : 212;
+  const height = Math.max(sources.length, targets.length) > 2 ? 264 : 212;
   const left = Math.max(16, Math.min(w * 0.045, 64)),
     width = Math.min(180, w * 0.202),
     mid = width + 6,
@@ -154,35 +169,22 @@ export function Nearby({
       const outgoing = direction === 1;
       const far = outgoing ? w - left - width : left + width;
       const near = center + (direction * mid) / 2;
-      const y = ((i + 0.5) * height) / items.length;
+      const y = Math.round(((i + 0.5) * height) / items.length);
+      // Separate the arrowheads where several branches meet the central card.
+      const port = base + (i - (items.length - 1) / 2) * 18;
       const start = outgoing ? near : far,
         end = outgoing ? far : near;
-      const y0 = outgoing ? base : y,
-        y1 = outgoing ? y : base,
-        half = (start + end) / 2;
+      const y0 = outgoing ? port : y,
+        y1 = outgoing ? y : port;
+      const bend = near + (far - near) * 0.28;
+      const span = end - start;
+      const inset = items.length === 3 && i === 1 ? 12 : 0;
       const other = outgoing ? p.target : p.owner;
       return (
         <div key={p.id} className="branch">
           <svg className="line" width={w} height={height} aria-hidden>
             <path
-              d={
-                "M " +
-                start +
-                " " +
-                y0 +
-                " C " +
-                half +
-                " " +
-                y0 +
-                " " +
-                half +
-                " " +
-                y1 +
-                " " +
-                (end - 2) +
-                " " +
-                y1
-              }
+              d={`M ${start} ${y0} C ${bend} ${y0} ${bend} ${y1} ${end - 4} ${y1}`}
               markerEnd="url(#pin)"
             />
           </svg>
@@ -191,9 +193,9 @@ export function Nearby({
             className="linkLabel"
             title={"Изменить связь «" + p.name + "»"}
             style={{
-              left: half,
-              top: (base + y) / 2,
-              width: Math.abs(near - far) - 12,
+              left: (start + end) / 2 + direction * inset,
+              top: y + (y > base ? 18 : -18),
+              maxWidth: span - 2 * inset - 6,
             }}
             onClick={() => onEdit(p)}
           >
@@ -270,16 +272,7 @@ export function Nearby({
         <div className="mini dots" style={{ height }}>
           <svg width="0" height="0" aria-hidden>
             <defs>
-              <marker
-                id="pin"
-                markerWidth="7"
-                markerHeight="7"
-                refX="6"
-                refY="3.5"
-                orient="auto"
-              >
-                <path fill="currentColor" d="M0 0 L6 3.5 L0 7Z" />
-              </marker>
+              <Arrowhead id="pin" />
             </defs>
           </svg>
           {side(sources, -1)}
@@ -465,16 +458,7 @@ export function MapView({
         >
           <svg width={data.width} height={data.height} aria-hidden>
             <defs>
-              <marker
-                id="end"
-                markerWidth="7"
-                markerHeight="7"
-                refX="6"
-                refY="3.5"
-                orient="auto"
-              >
-                <path fill="currentColor" d="M0 0 L6 3.5 L0 7Z" />
-              </marker>
+              <Arrowhead id="end" />
             </defs>
             {data.edges.map((e) => (
               <polyline
