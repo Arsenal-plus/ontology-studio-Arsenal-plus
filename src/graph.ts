@@ -269,6 +269,7 @@ export type Rule = {
   shape?: string;
   path?: string;
   complex: boolean;
+  invalid: boolean;
 };
 export function index(rows: Row[]) {
   const byS = new Map<string, Row[]>(),
@@ -354,19 +355,30 @@ export function index(rows: Row[]) {
   function rule(s: string, p: string): Rule {
     const matches = shapeIndex.get(ruleKey(s, p)) || [];
     const { shape, path } = matches[0] || {};
-    const max = get(path, SH + "maxCount");
+    const minValues = all(path, SH + "minCount"),
+      maxValues = all(path, SH + "maxCount");
+    const validCount = (value: string) =>
+      /^\+?\d+$/.test(value) && Number.isSafeInteger(Number(value));
+    const invalid =
+      minValues.length > 1 ||
+      maxValues.length > 1 ||
+      [...minValues, ...maxValues].some((t) => !validCount(t.o));
+    const min = minValues[0] && validCount(minValues[0].o);
+    const max = maxValues[0] && validCount(maxValues[0].o);
     return {
-      min: Number(get(path, SH + "minCount") || 0),
-      max: max ? Number(max) : null,
+      min: min ? Number(minValues[0].o) : 0,
+      max: maxValues.length ? (max ? Number(maxValues[0].o) : null) : null,
       shape,
       path,
       complex:
+        invalid ||
         matches.length > 1 ||
         all(shape, SH + "targetClass").length > 1 ||
         all(path, SH + "path").length > 1 ||
         !!get(path, SH + "deactivated") ||
         !!get(shape, SH + "deactivated") ||
         (pathUsage.get(path) || 0) > 1,
+      invalid,
     };
   }
   const namespace =
@@ -421,7 +433,13 @@ export function index(rows: Row[]) {
       if (x.kind === "relation" && !known.has(x.target))
         report(x.id, "Уточните, к какой сущности ведёт связь.");
       const r = rule(x.owner, x.id);
-      if (r.max !== null && r.min > r.max)
+      if (r.invalid)
+        report(
+          x.id,
+          "Для минимума и максимума укажите по одному неотрицательному целому числу. Исправьте ограничение в исходном коде.",
+          "error",
+        );
+      else if (r.max !== null && r.min > r.max)
         report(x.id, "Минимум значений больше максимума.", "error");
     }
   }
@@ -596,8 +614,23 @@ export function deletion(m: Model, x: Item) {
             ["path", "minCount", "maxCount"].includes(t.p.slice(SH.length)) &&
             t.p.startsWith(SH),
         )
-    )
+    ) {
       trash.add(r.path);
+      const shapeRows = r.shape ? m.byS.get(r.shape) || [] : [];
+      const simpleShape =
+        !!r.shape &&
+        shapeRows.length > 0 &&
+        shapeRows.every(
+          (t) =>
+            (t.p === TYPE && t.o === SH + "NodeShape") ||
+            (t.p === SH + "targetClass" && t.o === x.owner) ||
+            (t.p === SH + "property" && t.o === r.path),
+        );
+      const referenced = m.rows.some(
+        (t) => t.s !== r.shape && !t.dt && t.o === r.shape,
+      );
+      if (simpleShape && !referenced) trash.add(r.shape!);
+    }
   }
   const rest = m.rows.filter(
     (t) => !trash.has(t.s) && !(t.p === SH + "property" && trash.has(t.o)),
