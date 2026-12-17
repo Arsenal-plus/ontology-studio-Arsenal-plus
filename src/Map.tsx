@@ -27,6 +27,8 @@ export function Glyph({ x, big = false }: { x: Item; big?: boolean }) {
     </span>
   );
 }
+const parentDash = "6 5";
+const arrowTip = "M0 0 L12 6 L0 12 L2 6 Z";
 function Arrowhead({ id }: { id: string }) {
   return (
     <marker
@@ -38,8 +40,44 @@ function Arrowhead({ id }: { id: string }) {
       refY="6"
       orient="auto"
     >
-      <path fill="currentColor" d="M0 0 L12 6 L0 12 L2 6 Z" />
+      <path fill="currentColor" d={arrowTip} />
     </marker>
+  );
+}
+function LegendArrow({ parent = false }: { parent?: boolean }) {
+  return (
+    <svg
+      width="44"
+      height="16"
+      viewBox="0 0 44 16"
+      aria-hidden="true"
+      className={parent ? "parentArrow" : "relationArrow"}
+    >
+      <path
+        d="M0 8 H35"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeDasharray={parent ? parentDash : undefined}
+      />
+      <path d={arrowTip} transform="translate(32 2)" fill="currentColor" />
+    </svg>
+  );
+}
+function MapLegend() {
+  return (
+    <div className="mapLegend" role="group" aria-label="Легенда карты">
+      <span className="legendTitle">Легенда</span>
+      <span>
+        <LegendArrow />
+        Связь
+      </span>
+      <span>
+        <LegendArrow parent />
+        <span>
+          Разновидность <small>от частного к общему</small>
+        </span>
+      </span>
+    </div>
   );
 }
 export function Nearby({
@@ -250,6 +288,13 @@ type Edge = {
   name: string;
   parent?: boolean;
 };
+function describeEdge(m: Model, edge: Edge) {
+  const from = m.name(edge.owner);
+  const to = m.name(edge.target);
+  return edge.parent
+    ? `«${from}» — разновидность сущности «${to}»`
+    : `«${from}» → ${edge.name} → «${to}»`;
+}
 function arrange(m: Model, focus: string) {
   const keys = new Set(m.entities.map((t) => t.id));
   const edges: Edge[] = [
@@ -259,7 +304,7 @@ function arrange(m: Model, focus: string) {
         id: t.id + "|" + target,
         owner: t.id,
         target,
-        name: "вид",
+        name: "разновидность",
         parent: true,
       })),
     ),
@@ -288,8 +333,8 @@ function arrange(m: Model, focus: string) {
       ids.get(e.owner)!,
       ids.get(e.target)!,
       {
-        width: Math.min(190, Math.max(58, e.name.length * 8)),
-        height: 30,
+        width: Math.min(218, Math.max(84, e.name.length * 9 + 28)),
+        height: e.name.length > 20 ? 52 : 32,
         labelpos: "c",
       },
       "e" + i,
@@ -303,6 +348,8 @@ function arrange(m: Model, focus: string) {
     edges: edges.map((e, i) => ({
       ...g.edge(ids.get(e.owner)!, ids.get(e.target)!, "e" + i),
       item: e,
+      key: (e.parent ? "parent:" : "relation:") + e.id,
+      description: describeEdge(m, e),
     })),
   };
 }
@@ -326,13 +373,24 @@ export function MapView({
   const [zoom, set] = useState(1),
     [offset, move] = useState({ x: 0, y: 0 });
   const container = useRef<HTMLDivElement>(null);
+  const [hint, setHint] = useState<{ text: string; below: boolean } | null>(
+    null,
+  );
+  const showHint = (el: HTMLElement, text: string) => {
+    const area = container.current!.getBoundingClientRect();
+    setHint({
+      text,
+      below: el.getBoundingClientRect().top < area.top + area.height / 2,
+    });
+  };
   const drag = useRef<Position | null>(null);
   const fit = () => {
+    setHint(null);
     const el = container.current!;
     const scale = Math.min(
       1.15,
       el.clientWidth / data.width,
-      (el.clientHeight - 80) / data.height,
+      el.clientHeight / data.height,
     );
     set(Math.max(0.05, scale));
     move({ x: 0, y: 0 });
@@ -344,6 +402,7 @@ export function MapView({
     return () => o.disconnect();
   }, [data]);
   const adjust = (by: number) => {
+    setHint(null);
     const z = Math.max(0.05, Math.min(2.5, zoom * by));
     set(z);
     move({ x: (offset.x * z) / zoom, y: (offset.y * z) / zoom });
@@ -354,6 +413,7 @@ export function MapView({
         <h2>
           Карта <small>{data.nodes.length}</small>
         </h2>
+        <MapLegend />
         <div className="bar">
           <button
             className="outline"
@@ -370,8 +430,8 @@ export function MapView({
         tabIndex={0}
         role="region"
         aria-label="Карта связей. Стрелки перемещают карту, Enter открывает выбранную сущность, плюс и минус меняют масштаб, 0 умещает карту."
-        ref={container}
         onKeyDown={(e) => {
+          if (e.key === "Escape") setHint(null);
           if (
             e.target !== e.currentTarget ||
             e.ctrlKey ||
@@ -407,6 +467,7 @@ export function MapView({
         }}
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest("button")) return;
+          setHint(null);
           drag.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
@@ -420,60 +481,94 @@ export function MapView({
         onLostPointerCapture={() => (drag.current = null)}
         onWheel={(e) => adjust(e.deltaY < 0 ? 1.12 : 1 / 1.12)}
       >
-        <div
-          className="world"
-          style={{
-            width: data.width,
-            height: data.height,
-            transform:
-              "translate(-50%, -50%) translateY(-30px) translate(" +
-              offset.x +
-              "px," +
-              offset.y +
-              "px) scale(" +
-              zoom +
-              ")",
-          }}
-        >
-          <svg width={data.width} height={data.height} aria-hidden>
-            <defs>
-              <Arrowhead id="end" />
-            </defs>
+        <div ref={container} className="mapViewport">
+          <div
+            className="world"
+            style={{
+              width: data.width,
+              height: data.height,
+              transform:
+                "translate(-50%, -50%) translate(" +
+                offset.x +
+                "px," +
+                offset.y +
+                "px) scale(" +
+                zoom +
+                ")",
+            }}
+          >
+            <svg width={data.width} height={data.height} aria-hidden>
+              <defs>
+                <Arrowhead id="end" />
+                <g className="parentArrow">
+                  <Arrowhead id="parentEnd" />
+                </g>
+              </defs>
+              {data.edges.map((e) => (
+                <polyline
+                  key={e.key}
+                  className={e.item.parent ? "parentArrow" : "relationArrow"}
+                  strokeDasharray={e.item.parent ? parentDash : undefined}
+                  points={e.points
+                    .map((p: Position) => p.x + "," + p.y)
+                    .join(" ")}
+                  markerEnd={e.item.parent ? "url(#parentEnd)" : "url(#end)"}
+                />
+              ))}
+            </svg>
             {data.edges.map((e) => (
-              <polyline
-                key={(e.item.parent ? "parent:" : "relation:") + e.item.id}
-                strokeDasharray={e.item.parent ? "6 5" : undefined}
-                points={e.points
-                  .map((p: Position) => p.x + "," + p.y)
-                  .join(" ")}
-                markerEnd="url(#end)"
-              />
+              <button
+                key={e.key}
+                className={"linkLabel" + (e.item.parent ? " parentLabel" : "")}
+                aria-label={
+                  e.item.parent
+                    ? e.description
+                    : "Изменить связь " + e.description
+                }
+                style={{ left: e.x, top: e.y, maxWidth: e.width }}
+                onPointerEnter={(event) =>
+                  showHint(event.currentTarget, e.description)
+                }
+                onPointerLeave={(event) => {
+                  if (event.pointerType !== "touch") setHint(null);
+                }}
+                onFocus={(event) =>
+                  showHint(event.currentTarget, e.description)
+                }
+                onBlur={() => setHint(null)}
+                onClick={(event) => {
+                  if (e.item.parent)
+                    showHint(event.currentTarget, e.description);
+                  else {
+                    setHint(null);
+                    edit(m.itemMap.get(e.item.id)!);
+                  }
+                }}
+              >
+                <span>{e.item.name}</span>
+              </button>
             ))}
-          </svg>
-          {data.edges.map((e) => (
-            <button
-              key={(e.item.parent ? "parent:" : "relation:") + e.item.id}
-              disabled={e.item.parent}
-              className="linkLabel"
-              title={e.item.name}
-              style={{ left: e.x, top: e.y, maxWidth: 206 }}
-              onClick={() => edit(m.itemMap.get(e.item.id)!)}
+            {data.nodes.map((n) => (
+              <button
+                key={n.item.id}
+                style={{ left: n.x - 97.5, top: n.y, width: 195, height: 58 }}
+                title={n.item.name}
+                className={"node" + (n.item.id === selected ? " central" : "")}
+                onClick={() => open(n.item.id)}
+              >
+                <Glyph x={n.item} />
+                <span>{n.item.name}</span>
+              </button>
+            ))}
+          </div>
+          {hint && (
+            <div
+              aria-hidden="true"
+              className={"edgeHint" + (hint.below ? " belowEdge" : "")}
             >
-              {e.item.name}
-            </button>
-          ))}
-          {data.nodes.map((n) => (
-            <button
-              key={n.item.id}
-              style={{ left: n.x - 97.5, top: n.y, width: 195, height: 58 }}
-              title={n.item.name}
-              className={"node" + (n.item.id === selected ? " central" : "")}
-              onClick={() => open(n.item.id)}
-            >
-              <Glyph x={n.item} />
-              <span>{n.item.name}</span>
-            </button>
-          ))}
+              {hint.text}
+            </div>
+          )}
         </div>
       </div>
       <div className="zoombar bar">
