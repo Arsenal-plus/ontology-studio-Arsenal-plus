@@ -1,0 +1,35 @@
+@prefix : <https://example.org/orders#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+<https://example.org/orders> a owl:Ontology ; rdfs:label "Закупки"@ru .
+:Purchase a owl:Class ; rdfs:label "Закупка"@ru ; rdfs:comment "Приобретение товаров или услуг у поставщика для нужд организации."@ru .
+:Client a owl:Class ; rdfs:label "Заказчик"@ru ; rdfs:comment "Организация, которая заказывает товары или услуги."@ru .
+:Supplier a owl:Class ; rdfs:label "Поставщик"@ru ; rdfs:comment "Компания, которая поставляет товары или оказывает услуги."@ru .
+:Product a owl:Class ; rdfs:label "Товар"@ru ; rdfs:comment "Позиция в каталоге, которую можно закупить."@ru .
+:Contract a owl:Class ; rdfs:label "Договор"@ru ; rdfs:comment "Документ, определяющий условия закупки."@ru .
+:Person a owl:Class ; rdfs:label "Сотрудник"@ru ; rdfs:comment "Человек, который работает у заказчика."@ru .
+:Category a owl:Class ; rdfs:label "Категория"@ru ; rdfs:comment "Группа товаров с общими характеристиками."@ru .
+:requests a owl:ObjectProperty ; rdfs:domain :Client ; rdfs:range :Purchase ; rdfs:label "инициирует"@ru .
+:supplies a owl:ObjectProperty ; rdfs:domain :Supplier ; rdfs:range :Purchase ; rdfs:label "исполняет"@ru .
+:includes a owl:ObjectProperty ; rdfs:domain :Purchase ; rdfs:range :Product ; rdfs:label "включает"@ru .
+:basis a owl:ObjectProperty ; rdfs:domain :Purchase ; rdfs:range :Contract ; rdfs:label "оформляется по"@ru .
+:works a owl:ObjectProperty ; rdfs:domain :Person ; rdfs:range :Client ; rdfs:label "работает у"@ru .
+:category a owl:ObjectProperty ; rdfs:domain :Product ; rdfs:range :Category ; rdfs:label "относится к"@ru .
+:number a owl:DatatypeProperty ; rdfs:domain :Purchase ; rdfs:range xsd:string ; rdfs:label "Номер закупки"@ru ; rdfs:comment "Уникальный номер в системе заказчика."@ru .
+:date a owl:DatatypeProperty ; rdfs:domain :Purchase ; rdfs:range xsd:date ; rdfs:label "Дата создания"@ru .
+:amount a owl:DatatypeProperty ; rdfs:domain :Purchase ; rdfs:range xsd:decimal ; rdfs:label "Сумма"@ru ; <urn:ontograph:unit> "₽" .
+:state a owl:DatatypeProperty ; rdfs:domain :Purchase ; rdfs:range xsd:string ; rdfs:label "Статус"@ru ; <urn:ontograph:options> "Черновик", "Согласована", "Завершена" .
+:customerName a owl:DatatypeProperty ; rdfs:domain :Client ; rdfs:range xsd:string ; rdfs:label "Название"@ru .
+:taxId a owl:DatatypeProperty ; rdfs:domain :Supplier ; rdfs:range xsd:string ; rdfs:label "ИНН"@ru .
+:sku a owl:DatatypeProperty ; rdfs:domain :Product ; rdfs:range xsd:string ; rdfs:label "Артикул"@ru .
+:until a owl:DatatypeProperty ; rdfs:domain :Contract ; rdfs:range xsd:date ; rdfs:label "Действует до"@ru .
+:fullName a owl:DatatypeProperty ; rdfs:domain :Person ; rdfs:range xsd:string ; rdfs:label "ФИО"@ru .
+:title a owl:DatatypeProperty ; rdfs:domain :Category ; rdfs:range xsd:string ; rdfs:label "Название"@ru .
+:PurchaseShape a sh:NodeShape ; sh:targetClass :Purchase ;
+ sh:property [ sh:path :number ; sh:minCount 1 ; sh:maxCount 1 ] ,
+ [ sh:path :date ; sh:minCount 1 ; sh:maxCount 1 ] ,
+ [ sh:path :state ; sh:maxCount 1 ] ,
+ [ sh:path :amount ; sh:maxCount 1 ] ,
+ [ sh:path :includes ; sh:minCount 1 ] .

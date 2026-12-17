@@ -1,0 +1,16 @@
+name: ontograph
+services:
+  editor:
+    build:
+      context: .
+      target: public
+    image: ontograph:${REVISION:-local}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:-18477}:3000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    mem_limit: 512m
+    pids_limit: 100

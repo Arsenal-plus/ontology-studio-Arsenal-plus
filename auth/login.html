@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Вход · Онтограф</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/auth/login.css" />
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="/mark.svg" height="38" width="38" alt="" />Онтограф
+      </div>
+      <h1>Вход в редактор</h1>
+      <p id="info">Войдите с учётной записью, которую выдал администратор.</p>
+      <form>
+        <label
+          >Логин<input
+            name="login"
+            required
+            autocomplete="username"
+            maxlength="64"
+            autocapitalize="off"
+            spellcheck="false"
+        /></label>
+        <label
+          ><span id="current">Пароль</span
+          ><input
+            name="current"
+            type="password"
+            maxlength="256"
+            autocomplete="current-password"
+            required
+        /></label>
+        <label id="new" hidden
+          >Новый пароль<input
+            name="password"
+            type="password"
+            minlength="12"
+            maxlength="256"
+            autocomplete="new-password"
+            disabled
+            required
+          /><small>Минимум 12 символов</small></label
+        >
+        <div role="alert"></div>
+        <button disabled>Войти</button>
+      </form>
+      <button id="back" hidden>Выйти</button>
+    </main>
+    <script src="/auth/login.js"></script>
+  </body>
+</html>

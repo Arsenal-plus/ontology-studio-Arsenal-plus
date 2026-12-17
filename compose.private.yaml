@@ -1,0 +1,11 @@
+services:
+  editor:
+    build:
+      target: private
+    image: ontograph-private:${REVISION:-local}
+    environment:
+      APP_ORIGIN: "${APP_ORIGIN:-}"
+    volumes:
+      - accounts:/data
+volumes:
+  accounts: {}

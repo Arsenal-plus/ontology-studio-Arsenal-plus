@@ -1,0 +1,44 @@
+{
+  "name": "ontology-studio",
+  "version": "0.1.0",
+  "description": "Браузерный редактор онтологий OWL и Turtle",
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "start": "node static.mjs",
+    "admin": "node server.mjs admin",
+    "build:private": "tsc --noEmit && vite build --mode private --outDir dist-private",
+    "start:private": "node server.mjs",
+    "portable": "npm run build && node scripts/portable.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus/issues"
+  },
+  "homepage": "https://github.com/Arsenal-plus/ontology-studio-Arsenal-plus#readme",
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "lucide-react": "^1.94.0",
+    "oxigraph": "^0.5.14",
+    "rdf-canonize": "^5.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "private": true
+}

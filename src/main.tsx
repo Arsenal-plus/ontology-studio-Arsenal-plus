@@ -1,0 +1,1293 @@
+import { createRoot } from "react-dom/client";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import init from "oxigraph/web.js";
+import {
+  Plus,
+  Search,
+  FolderOpen,
+  Save,
+  Undo2,
+  Redo2,
+  PanelsTopLeft,
+  Network,
+  ShieldCheck,
+  History,
+  ChevronDown,
+  ChevronRight,
+  Menu,
+  X,
+  Pencil,
+  FilePlus2,
+  Lightbulb,
+  FileCode2,
+  LockKeyhole,
+  Check,
+  AlertTriangle,
+  Type,
+  CalendarDays,
+  Hash,
+  Link2,
+  ToggleLeft,
+  Settings2,
+  Sparkles,
+  Play,
+  SquareStack,
+  ListChecks,
+  Trash2,
+  ArrowUpRight,
+  BookOpen,
+  Download,
+  FileText,
+  Ellipsis,
+  ChevronsUpDown,
+} from "lucide-react";
+import "@fontsource-variable/manrope";
+import "./ui.css";
+import sample from "./demo.ttl?raw";
+import {
+  BaseIriRequired,
+  type Format,
+  type Model,
+  type Item,
+  type Row,
+  index,
+  serialize,
+  parse,
+  newModel,
+  types,
+  XSD,
+  local,
+  uid,
+  norm,
+  APP,
+} from "./graph";
+import {
+  Editor,
+  ErrorNote,
+  Modal,
+  type EditState,
+  type Commit,
+  CopyText,
+} from "./Editor";
+import { api, loadFile, roles, hash, notes, type User } from "./review";
+import { Timeline, Account, type Version } from "./Team";
+import { Assistant } from "./Assistant";
+import { Glyph, Nearby, MapView } from "./Map";
+
+const restricted = import.meta.env.MODE === "private";
+const tabs = [
+  ["Карточка", PanelsTopLeft],
+  ["Карта", Network],
+  ["Проверка", ShieldCheck],
+  ["История", History],
+] as const;
+const version = (rows: Row[], label: string) => ({
+  rows,
+  label,
+  at: Date.now(),
+});
+type Popup =
+  | "save"
+  | "open"
+  | "new"
+  | "menu"
+  | "account"
+  | "source"
+  | "help"
+  | "assistant"
+  | "compare"
+  | "close"
+  | null;
+type FileRef = {
+  getFile: () => Promise<File>;
+  createWritable: () => Promise<{
+    write: (text: string) => Promise<void>;
+    close: () => Promise<void>;
+  }>;
+};
+const browser = window as Window & {
+  showOpenFilePicker?: (opts: object) => Promise<FileRef[]>;
+};
+const inputTypes = [
+  {
+    description: "Онтология",
+    accept: {
+      "text/turtle": [".ttl"],
+      "application/rdf+xml": [".owl", ".rdf", ".xml"],
+    },
+  },
+];
+
+function download(text: string, name: string) {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "application/octet-stream" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 20000);
+}
+function Properties({
+  m,
+  x,
+  edit,
+  add,
+  open,
+}: {
+  m: Model;
+  x: Item;
+  edit: (x: Item) => void;
+  add: (k: "attribute" | "action") => void;
+  open: (id: string) => void;
+}) {
+  const props = m.owned(x.id).filter((i) => i.kind === "attribute");
+  const inherited = [...m.ancestors(x.id)].flatMap((p) =>
+    m.owned(p).filter((t) => t.kind === "attribute"),
+  );
+  const acts = m.owned(x.id).filter((i) => i.kind === "action");
+  return (
+    <>
+      <div className="panel">
+        <div className="panelHead">
+          <h2>
+            Свойства <small>{props.length}</small>
+          </h2>
+          <button className="add" onClick={() => add("attribute")}>
+            <Plus />
+            Добавить свойство
+          </button>
+        </div>
+        {!props.length && (
+          <p className="emptyLine">
+            Добавьте характеристику, например название или дату.
+          </p>
+        )}
+        {!!props.length && (
+          <div className="props">
+            <div className="tr headings">
+              <span>Название</span>
+              <span>Тип значения</span>
+              <span>Обязательно</span>
+              <span />
+            </div>
+            {props.map((p) => {
+              const r = m.rule(x.id, p.id),
+                kind = types[p.target] || local(p.target) || "Не задан",
+                Icon = p.options.length
+                  ? ListChecks
+                  : p.target === XSD + "string"
+                    ? Type
+                    : p.target.startsWith(XSD + "date")
+                      ? CalendarDays
+                      : p.target === XSD + "boolean"
+                        ? ToggleLeft
+                        : p.target === XSD + "anyURI"
+                          ? Link2
+                          : Hash;
+              return (
+                <button key={p.id} className="tr" onClick={() => edit(p)}>
+                  <strong>
+                    {p.name}
+                    {p.unit ? " · " + p.unit : ""}
+                  </strong>
+                  <span>
+                    <Icon />
+                    {p.options.length ? "Список" : kind}
+                  </span>
+                  <span>
+                    {r.min > 0 ? (
+                      <b className="yes">
+                        <Check />
+                        Да
+                      </b>
+                    ) : (
+                      "Нет"
+                    )}
+                  </span>
+                  <Pencil />
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {inherited.length > 0 && (
+          <details className="below">
+            <summary>
+              Унаследованные свойства ({inherited.length})<ChevronDown />
+            </summary>
+            {inherited.map((p, i) => (
+              <button
+                className="plain wrap"
+                key={i}
+                onClick={() => open(p.owner)}
+              >
+                {p.name} · {m.name(p.owner)}
+                <ChevronRight />
+              </button>
+            ))}
+          </details>
+        )}
+      </div>
+      <div className="panel">
+        <div className="panelHead">
+          <h2>
+            Действия <small>{acts.length}</small>
+          </h2>
+          <button className="add" onClick={() => add("action")}>
+            <Plus />
+            Добавить действие
+          </button>
+        </div>
+        {acts.map((p) => (
+          <button key={p.id} className="listed" onClick={() => edit(p)}>
+            <Play />
+            {p.name} · {p.role}
+            <Pencil />
+          </button>
+        ))}
+      </div>
+      <details className="panel pad">
+        <summary>
+          Технические сведения
+          <ChevronDown />
+        </summary>
+        <p>Идентификатор IRI</p>
+        <div className="row">
+          <code>{x.id}</code>
+          <CopyText value={x.id} />
+        </div>
+        {x.source && <p>Источник · {x.source}</p>}
+        {m.byS.get(x.id)?.map((t, i) => (
+          <div className="technical" key={i}>
+            {local(t.p)} · {t.dt ? t.o : m.name(t.o)}
+          </div>
+        ))}
+      </details>
+    </>
+  );
+}
+
+function App({ user, initial }: { user: User; initial: Row[] }) {
+  const [versions, setVersions] = useState<Version[]>([
+    version(initial, "Открыт учебный пример"),
+  ]);
+  const [cursor, go] = useState(0),
+    [saved, setSaved] = useState(initial);
+  const rows = versions[cursor].rows,
+    m = useMemo(() => index(rows), [rows]);
+  const [selected, select] = useState("https://example.org/orders#Purchase"),
+    [tab, setTab] = useState(0);
+  const [demo, isDemo] = useState(true),
+    [filename, fileName] = useState("Закупки.owl"),
+    [base, setBase] = useState("");
+  const [query, search] = useState(""),
+    [modal, show] = useState<Popup>(null),
+    [editing, edit] = useState<EditState | null>(null);
+  const [toast, say] = useState(""),
+    [error, fail] = useState(""),
+    [drawer, toggle] = useState(false),
+    [busy, wait] = useState(false);
+  const [code, codeSet] = useState(""),
+    [fmt, format] = useState<Format>("owl"),
+    [other, compare] = useState<Model | null>(null);
+  const [comparedHash, compareHash] = useState("");
+  const [fileHandle, handle] = useState<FileRef | null>(null);
+  const input = useRef<HTMLInputElement>(null),
+    panel = useRef<HTMLElement>(null),
+    finder = useRef<HTMLInputElement>(null);
+  const x = m.entities.find((t) => t.id === selected) || m.entities[0];
+  const dirty = rows !== saved;
+  const project = m.title || filename.replace(/\.[^.]+$/, "");
+  const results = useMemo(
+    () =>
+      m.entities
+        .filter((t) =>
+          norm(
+            t.name +
+              " " +
+              t.id +
+              " " +
+              m
+                .owned(t.id)
+                .map((a) => a.name)
+                .join(" "),
+          ).includes(norm(query)),
+        )
+        .sort((a, b) => a.name.localeCompare(b.name, "ru")),
+    [m, query],
+  );
+  const popup = (v: Popup) => {
+    fail("");
+    toggle(false);
+    show(v);
+  };
+  const close = () => popup(null);
+  const open = (id: string) => {
+    select(id);
+    setTab(0);
+    toggle(false);
+    panel.current?.scrollTo(0, 0);
+  };
+  const start = (state: EditState) => {
+    close();
+    edit(state);
+  };
+  const itemEdit = (item: Item) => start({ item, kind: item.kind });
+  const create = () => start({ kind: "entity" });
+  const add = (kind: "attribute" | "relation" | "action") =>
+    start({ kind, owner: x.id });
+  const commit: Commit = (r, title, focus) => {
+    const next = [...versions.slice(0, cursor + 1), version(r, title)].slice(
+      -45,
+    );
+    setVersions(next);
+    go(next.length - 1);
+    if (focus !== undefined) open(focus);
+    edit(null);
+    close();
+    say(title);
+  };
+  const leave = () =>
+    !dirty ||
+    confirm("Есть несохранённые изменения. Закрыть модель без сохранения?");
+  function replace(r: Row[], name: string, example = false, created = false) {
+    setVersions([
+      version(
+        r,
+        created
+          ? "Новая модель"
+          : example
+            ? "Открыт учебный пример"
+            : "Открыт файл " + name,
+      ),
+    ]);
+    go(0);
+    fileName(name);
+    setSaved(created ? [] : r);
+    isDemo(example);
+    format(/\.ttl$/i.test(name) ? "ttl" : "owl");
+    search("");
+    open(example ? "https://example.org/orders#Purchase" : "");
+    close();
+    setBase("");
+    handle(null);
+    compare(null);
+  }
+  async function read(
+    file: File,
+    otherMode = false,
+    ref: FileRef | null = null,
+  ) {
+    if (!file || (!otherMode && !leave())) return;
+    wait(true);
+    fail("");
+    try {
+      if (file.size > 12 * 1024 * 1024)
+        throw Error("Максимальный размер файла — 12 МБ.");
+      const bytes = await file.arrayBuffer();
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        throw Error("Для открытия сохраните файл в кодировке UTF-8.");
+      }
+      let data;
+      try {
+        data = loadFile(text);
+      } catch (e) {
+        if (!(e instanceof BaseIriRequired)) throw e;
+        const iri = window.prompt(
+          e.message +
+            " Этот адрес используется только как идентификатор. Редактор не будет открывать его в сети.",
+        );
+        if (!iri?.trim()) return;
+        data = loadFile(text, iri.trim());
+      }
+      if (!otherMode) {
+        const stamp = await hash(text);
+        replace(data.rows, file.name);
+        format(data.format);
+        setBase(stamp);
+        handle(ref);
+        say("Открыт файл " + file.name);
+      } else {
+        compareHash(await hash(text));
+        compare(index(data.rows));
+        popup("compare");
+      }
+    } catch (e) {
+      show(otherMode ? "compare" : "open");
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function choose() {
+    if (
+      !browser.showOpenFilePicker ||
+      modal === "compare" ||
+      window.self !== window.top
+    ) {
+      input.current?.click();
+      return;
+    }
+    try {
+      const [f] = await browser.showOpenFilePicker({
+        types: inputTypes,
+        multiple: false,
+      });
+      if (f) await read(await f.getFile(), false, f);
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") input.current?.click();
+    }
+  }
+  const beginSave = () => popup("save");
+  async function save(form: HTMLFormElement, overwrite = false) {
+    try {
+      const name = String(new FormData(form).get("file") || "")
+        .trim()
+        .replace(/\.(ttl|owl|rdf|xml)$/i, "");
+      if (!name || /[\\/:*?"<>|]/.test(name))
+        throw Error("Укажите допустимое имя файла.");
+      const full = name + "." + fmt;
+      if (overwrite && filename.toLowerCase() !== full.toLowerCase())
+        throw Error(
+          "Для нового имени выберите «Скачать». Открытый файл останется без изменений.",
+        );
+      const text = serialize(rows, fmt);
+      if (new Blob([text]).size > 12 * 1024 * 1024) {
+        if (overwrite)
+          throw Error(
+            "После экспорта размер превышает 12 МБ. Для защиты оригинала сохраните отдельную копию.",
+          );
+        if (
+          !confirm(
+            "Сохранённый файл будет больше 12 МБ. Его не получится снова открыть в этом редакторе. Всё равно скачать?",
+          )
+        )
+          return;
+      }
+      wait(true);
+      if (overwrite && fileHandle) {
+        if ((await hash(await (await fileHandle.getFile()).text())) !== base)
+          throw Error(
+            "Файл изменился с момента открытия. Сохраните копию и сравните версии.",
+          );
+        const target = await fileHandle.createWritable();
+        await target.write(text);
+        await target.close();
+      } else {
+        download(text, full);
+        handle(null);
+      }
+      setSaved(rows);
+      if (overwrite) setBase(await hash(text));
+      fileName(overwrite ? filename : full);
+      isDemo(false);
+      close();
+      say(overwrite ? "Файл обновлён" : "Файл подготовлен для скачивания");
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  const original = useRef("");
+  const source = () => {
+    try {
+      original.current = serialize(rows, fmt);
+      codeSet(original.current);
+      popup("source");
+    } catch (e) {
+      say(String(e));
+    }
+  };
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (
+        dirty ||
+        editing ||
+        (modal === "source" && code !== original.current)
+      ) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    };
+    const keys = (e: KeyboardEvent) => {
+      if (modal || editing) return;
+      if (e.key === "Escape") toggle(false);
+      if (e.key === "/" && document.activeElement !== finder.current) {
+        e.preventDefault();
+        toggle(window.innerWidth <= 900);
+        setTimeout(() => finder.current?.focus(), 25);
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.code;
+      if (k === "KeyS") {
+        e.preventDefault();
+        beginSave();
+      }
+      if (k === "KeyO") {
+        e.preventDefault();
+        popup("open");
+      }
+      if (k === "KeyZ" && document.activeElement !== finder.current) {
+        e.preventDefault();
+        go(
+          Math.min(
+            versions.length - 1,
+            Math.max(0, cursor + (e.shiftKey ? 1 : -1)),
+          ),
+        );
+      }
+    };
+    const block = (e: DragEvent) => e.preventDefault();
+    const drop = (e: DragEvent) => {
+      e.preventDefault();
+      if (!modal && !editing && e.dataTransfer?.files[0])
+        void read(e.dataTransfer.files[0]);
+    };
+    window.addEventListener("keydown", keys);
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("drop", drop);
+    window.addEventListener("dragover", block);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragover", block);
+    };
+  });
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => say(""), 3400);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const decision = notes(m)[0];
+  const newModelForm = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        try {
+          const f = new FormData(e.currentTarget),
+            n = String(f.get("name")).trim();
+          if (!n) throw Error("Введите название модели.");
+          const r = newModel(
+            n,
+            String(f.get("iri")).trim() || "urn:uuid:" + uid(),
+          );
+          if (leave()) replace(r, n + ".owl", false, true);
+        } catch (e) {
+          fail((e as Error).message);
+        }
+      }}
+    >
+      <div className="pad formBody">
+        <ErrorNote error={error} />
+        <label>
+          Название модели
+          <input
+            required
+            name="name"
+            maxLength={120}
+            placeholder="Например, Управление проектами…"
+          />
+        </label>
+        <details>
+          <summary>
+            Идентификатор онтологии <ChevronDown />
+          </summary>
+          <label>
+            IRI
+            <input
+              name="iri"
+              placeholder="Создать автоматически"
+              spellCheck={false}
+            />
+          </label>
+        </details>
+      </div>
+      <div className="foot">
+        <button type="button" className="outline" onClick={close}>
+          Отмена
+        </button>
+        <button className="primary">Создать</button>
+      </div>
+    </form>
+  );
+  return (
+    <div className="shell">
+      <a href="#main" className="skip">
+        Перейти к модели
+      </a>
+      <input
+        type="file"
+        ref={input}
+        hidden
+        accept=".ttl,.owl,.rdf,.xml"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void read(f, modal === "compare");
+          e.target.value = "";
+        }}
+      />
+      {drawer && (
+        <button
+          aria-label="Закрыть словарь"
+          className="scrim"
+          onClick={() => toggle(false)}
+        />
+      )}
+      <aside className={drawer ? "shown" : ""}>
+        <div className="brand">
+          <img src="./mark.svg" width="36" height="36" alt="" />
+          Онтограф
+          <button
+            className="icon mobile"
+            aria-label="Закрыть"
+            onClick={() => toggle(false)}
+          >
+            <X />
+          </button>
+        </div>
+        <button
+          className="project"
+          title={filename}
+          onClick={() => popup("menu")}
+        >
+          <span className="projGlyph">
+            <SquareStack />
+          </span>
+          <strong>{project}</strong>
+          {demo && <small>Пример</small>}
+          <ChevronsUpDown />
+        </button>
+        <div className="asideMain">
+          <div className="asideHeading">
+            <h2>
+              Сущности <small>{m.entities.length}</small>
+            </h2>
+            <button
+              className="icon"
+              title="Добавить сущность"
+              aria-label="Добавить сущность"
+              onClick={create}
+            >
+              <Plus />
+            </button>
+          </div>
+          <div className="find">
+            <Search />
+            <input
+              aria-label="Поиск сущности"
+              placeholder="Поиск…"
+              ref={finder}
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && results.length) open(results[0].id);
+              }}
+            />
+            {query ? (
+              <button
+                aria-label="Очистить"
+                className="icon"
+                onClick={() => search("")}
+              >
+                <X />
+              </button>
+            ) : (
+              <kbd>/</kbd>
+            )}
+          </div>
+          <div className="catalog">
+            {results.map((t) => (
+              <button
+                key={t.id}
+                title={t.name}
+                aria-current={x?.id === t.id ? "true" : undefined}
+                onClick={() => {
+                  if (tab === 1) {
+                    select(t.id);
+                    toggle(false);
+                  } else open(t.id);
+                }}
+              >
+                <Glyph x={t} />
+                <span>{t.name}</span>
+                {x?.id === t.id && <ChevronRight />}
+              </button>
+            ))}
+            {!results.length && (
+              <p>{query ? "Совпадений нет" : "Добавьте первую сущность"}</p>
+            )}
+            <button className="newitem" onClick={create}>
+              <Plus />
+              Новая сущность
+            </button>
+          </div>
+        </div>
+        <div className="asideFoot">
+          <button
+            className="navLink assistant"
+            onClick={() => popup("assistant")}
+          >
+            <Sparkles />
+            Помощник
+          </button>
+          <button className="navLink" onClick={() => popup("help")}>
+            <BookOpen />
+            Как работать
+          </button>
+          {restricted ? (
+            <button className="account" onClick={() => popup("account")}>
+              <b>{user.login.slice(0, 2).toUpperCase()}</b>
+              <span>
+                <strong>{user.login}</strong>
+                <small>{roles[user.role]}</small>
+              </span>
+              <Settings2 />
+            </button>
+          ) : (
+            <button className="account localfile" onClick={() => popup("menu")}>
+              <FileText />
+              <span>
+                <strong>{filename}</strong>
+                <small>
+                  {dirty
+                    ? "Есть изменения"
+                    : demo
+                      ? "Учебная модель"
+                      : "Локальный файл"}
+                </small>
+              </span>
+              <Ellipsis />
+            </button>
+          )}
+        </div>
+      </aside>
+      <div className="workspace">
+        <header>
+          <div className="mobileTop">
+            <button
+              aria-label="Открыть словарь"
+              className="icon mobile"
+              onClick={() => toggle(true)}
+            >
+              <Menu />
+            </button>
+            <strong>{project}</strong>
+          </div>
+          <nav>
+            {tabs.map(([label, Icon], i) => (
+              <button
+                key={label}
+                aria-pressed={tab === i}
+                onClick={() => {
+                  setTab(i);
+                  panel.current?.scrollTo(0, 0);
+                }}
+              >
+                <Icon />
+                {label}
+                {i === 2 && !!m.issues.length && (
+                  <small>{m.issues.length}</small>
+                )}
+              </button>
+            ))}
+          </nav>
+          <div className="controls bar">
+            <button
+              className="icon undo"
+              title="Отменить (Ctrl Z)"
+              aria-label="Отменить"
+              disabled={!cursor}
+              onClick={() => go(cursor - 1)}
+            >
+              <Undo2 />
+            </button>
+            <button
+              className="icon undo"
+              aria-label="Повторить"
+              title="Повторить"
+              disabled={cursor === versions.length - 1}
+              onClick={() => go(cursor + 1)}
+            >
+              <Redo2 />
+            </button>
+            <i />
+            <button
+              aria-label="Открыть файл"
+              className="outline"
+              onClick={() => popup("open")}
+            >
+              <FolderOpen />
+              <span>Открыть</span>
+            </button>
+            <button
+              aria-label="Сохранить файл"
+              className="primary"
+              onClick={beginSave}
+            >
+              <Save />
+              <span>Сохранить</span>
+              {dirty && <b aria-label="Есть изменения">•</b>}
+            </button>
+          </div>
+        </header>
+        <main id="main" ref={panel} className={tab === 1 ? "mapping" : ""}>
+          {tab === 0 &&
+            (x ? (
+              <div className="page">
+                <div className="hero">
+                  <Glyph x={x} big />
+                  <div className="title">
+                    <h1>{x.name}</h1>
+                    {x.desc && <p>{x.desc}</p>}
+                    {m.parents(x.id).map((id) => (
+                      <button
+                        className="plain parent"
+                        key={id}
+                        onClick={() => open(id)}
+                      >
+                        Разновидность · {m.name(id)} <ArrowUpRight />
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="outline editBtn"
+                    aria-label="Изменить сущность"
+                    onClick={() => itemEdit(x)}
+                  >
+                    <Pencil />
+                    <span>Изменить</span>
+                  </button>
+                </div>
+                <Nearby
+                  key={x.id}
+                  m={m}
+                  x={x}
+                  onSelect={open}
+                  onEdit={itemEdit}
+                  onCreate={() => add("relation")}
+                />
+                <Properties m={m} x={x} edit={itemEdit} add={add} open={open} />
+              </div>
+            ) : (
+              <div className="blank">
+                <BoxesIcon />
+                <h1>{project}</h1>
+                <p>
+                  Начните с главного понятия. Например, «Клиент» или «Заявка».
+                </p>
+                <button className="primary" onClick={create}>
+                  <Plus />
+                  Добавить сущность
+                </button>
+              </div>
+            ))}
+          {tab === 1 &&
+            (x ? (
+              <MapView m={m} selected={x.id} open={open} edit={itemEdit} />
+            ) : (
+              <div className="blank">
+                <button className="primary" onClick={create}>
+                  <Plus />
+                  Добавить сущность
+                </button>
+              </div>
+            ))}
+          {tab === 2 && (
+            <div className="page">
+              <h1>Проверка модели</h1>
+              <p>
+                Проверяем названия, описания, циклы наследования, концы связей и
+                границы количества значений. Это проверка структуры. Содержимое
+                записей и произвольные правила SHACL здесь не выполняются.
+              </p>
+              <section className="panel pad">
+                {!m.issues.length ? (
+                  <h2>
+                    <Check />
+                    Замечаний нет
+                  </h2>
+                ) : (
+                  m.issues.map((v, i) => {
+                    const t = m.itemMap.get(v.subject);
+                    return (
+                      <div className="issue" key={i}>
+                        <AlertTriangle className={v.level} />
+                        <div>
+                          <strong>{t?.name || "Модель"}</strong>
+                          <p>{v.message}</p>
+                        </div>
+                        <button
+                          className="outline"
+                          onClick={() => (t ? itemEdit(t) : source())}
+                        >
+                          {t ? "Изменить" : "Исходный код"}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </section>
+            </div>
+          )}
+          {tab === 3 && (
+            <Timeline
+              m={m}
+              me={user}
+              versions={versions.slice(0, cursor + 1)}
+              go={go}
+              commit={commit}
+              save={beginSave}
+              base={base}
+              compare={() => {
+                compare(null);
+                popup("compare");
+              }}
+            />
+          )}
+        </main>
+        <footer>
+          <span>
+            <LockKeyhole />
+            Файл остаётся на устройстве
+          </span>
+          <button
+            aria-label="Исходный код"
+            title="Исходный код"
+            onClick={source}
+          >
+            <FileCode2 />
+            {fmt.toUpperCase()}
+          </button>
+          <span>
+            {m.entities.length} сущн. · {m.relates.length} связ. ·{" "}
+            {m.props.filter((p) => p.kind === "attribute").length} свойств
+          </span>
+        </footer>
+      </div>
+      <div aria-live="polite" className={toast ? "toast" : "silent"}>
+        {toast}
+      </div>
+      {editing && (
+        <Editor
+          m={m}
+          config={editing}
+          commit={commit}
+          cancel={() => edit(null)}
+        />
+      )}
+      {modal === "assistant" && (
+        <Assistant m={m} owner={x?.id || ""} start={start} close={close} />
+      )}
+      {restricted && modal === "account" && (
+        <Account
+          me={user}
+          close={close}
+          logout={async () => {
+            if (!leave()) return;
+            try {
+              await api("logout", {});
+              location.replace("/");
+            } catch {
+              say("Не удалось выйти. Попробуйте ещё раз.");
+            }
+          }}
+        />
+      )}
+      {modal === "new" && (
+        <Modal title="Новая онтология" close={close}>
+          {newModelForm}
+        </Modal>
+      )}
+      {(modal === "open" || modal === "menu") && (
+        <Modal
+          title={modal === "open" ? "Открыть модель" : "Файл модели"}
+          close={close}
+        >
+          <div className="pad formBody">
+            <ErrorNote error={error} />
+            <button
+              className="drop"
+              disabled={busy}
+              onClick={choose}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer.files[0]) void read(e.dataTransfer.files[0]);
+              }}
+            >
+              <FolderOpen />
+              <strong>
+                {busy ? "Открываем…" : "Выберите файл или перетащите сюда"}
+              </strong>
+              <span>OWL (RDF/XML) или Turtle (.ttl) · до 12 МБ</span>
+            </button>
+            <p className="hint">
+              <LockKeyhole />
+              Файл открывается на вашем устройстве. Сервер не получает его
+              содержимое.
+            </p>
+            <button className="outline" onClick={() => popup("new")}>
+              <FilePlus2 />
+              Создать пустую модель
+            </button>
+            <button
+              className="outline"
+              onClick={() => {
+                if (leave()) replace(initial, "Закупки.owl", true);
+              }}
+            >
+              <Lightbulb />
+              Открыть учебный пример
+            </button>
+            <button className="outline" onClick={source}>
+              <FileCode2 />
+              Исходный код текущей модели
+            </button>
+          </div>
+        </Modal>
+      )}
+      {modal === "save" && (
+        <Modal title="Сохранить модель" close={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save(e.currentTarget);
+            }}
+          >
+            <div className="pad formBody">
+              <ErrorNote error={error} />
+              <label>
+                Имя файла
+                <input
+                  required
+                  name="file"
+                  defaultValue={filename.replace(/\.[^.]+$/, "")}
+                />
+              </label>
+              <div className="pair">
+                {(["owl", "ttl"] as const).map((f) => (
+                  <button
+                    className="choice"
+                    type="button"
+                    key={f}
+                    aria-pressed={fmt === f}
+                    onClick={() => format(f)}
+                  >
+                    <FileText />
+                    {f === "owl" ? "OWL · RDF/XML" : "TTL · Turtle"}
+                    {fmt === f && <Check />}
+                  </button>
+                ))}
+              </div>
+              <p>
+                Один файл со всей моделью и правилами. Сохраните его в папке
+                проекта или передайте коллеге.
+              </p>
+              {decision && (
+                <p className="hint">
+                  Файл содержит комментарии и имена участников согласования.
+                </p>
+              )}
+              {fileHandle && filename.toLowerCase().endsWith("." + fmt) && (
+                <button
+                  disabled={busy}
+                  type="button"
+                  className="outline"
+                  onClick={(e) => {
+                    if (confirm("Обновить открытый файл «" + filename + "»?"))
+                      void save(e.currentTarget.form!, true);
+                  }}
+                >
+                  Обновить открытый файл
+                </button>
+              )}
+            </div>
+            <div className="foot">
+              <button className="outline" type="button" onClick={close}>
+                Отмена
+              </button>
+              <button disabled={busy} className="primary">
+                <Download />
+                Скачать .{fmt}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {modal === "source" && (
+        <Modal
+          title={"Исходный код · " + fmt.toUpperCase()}
+          wide
+          close={() => {
+            if (
+              original.current === code ||
+              confirm("Отменить изменения кода?")
+            )
+              close();
+          }}
+        >
+          <div className="pad formBody">
+            <ErrorNote error={error} />
+            <textarea
+              className="code"
+              rows={17}
+              spellCheck={false}
+              aria-label="Код модели"
+              value={code}
+              onChange={(e) => codeSet(e.target.value)}
+            />
+            <div className="row">
+              <CopyText value={code} />
+              <button
+                className="primary"
+                onClick={() => {
+                  try {
+                    commit(parse(code, fmt), "Изменение исходного кода");
+                  } catch (e) {
+                    fail((e as Error).message);
+                  }
+                }}
+              >
+                Применить код
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {modal === "compare" && (
+        <Modal title="Сравнить с исходным файлом" close={close}>
+          <div className="pad formBody">
+            <ErrorNote error={error} />
+            <button className="outline" onClick={choose}>
+              <FolderOpen />
+              Выбрать исходный файл
+            </button>
+            {other && (
+              <Comparison
+                m={m}
+                prior={other}
+                comparedHash={comparedHash}
+                expected={decision?.base || ""}
+              />
+            )}
+          </div>
+        </Modal>
+      )}
+      {modal === "help" && (
+        <Modal title="Как работать с моделью" close={close}>
+          <div className="pad formBody">
+            <h3>С чего начать</h3>
+            <p>
+              Выберите сущность в словаре или откройте свой файл. Начать с нуля
+              можно в меню «Открыть».
+            </p>
+            <h3>Свойство или связь?</h3>
+            <p>
+              Если нужен текст, число или дата, добавьте свойство. Для перехода
+              к другой сущности добавьте связь. Нажмите на подпись линии, чтобы
+              изменить связь.
+            </p>
+            <h3>У связи есть свои свойства?</h3>
+            <p>
+              Создайте отдельную сущность. Например, «Участие» связывает
+              сотрудника с закупкой и хранит его роль в ней.
+            </p>
+            <h3>Как работать вместе</h3>
+            <p>
+              В истории оставьте комментарий и передайте сохранённый файл
+              коллеге. Для сверки правок используйте «Сравнить с файлом».
+              Изменения хранятся во вкладке до закрытия, поэтому скачайте
+              результат.
+            </p>
+            <p>
+              Ctrl + S — сохранить, Ctrl + Z — отменить, / — поиск. Исходный код
+              открывается по кнопке формата внизу.
+            </p>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function BoxesIcon() {
+  return <SquareStack size={40} />;
+}
+function Comparison({
+  prior,
+  m,
+  expected,
+  comparedHash,
+}: {
+  prior: Model;
+  m: Model;
+  expected: string;
+  comparedHash: string;
+}) {
+  const changes: string[] = [];
+  for (const x of m.items) {
+    const before = prior.itemMap.get(x.id);
+    if (!before) changes.push("Добавлено · " + x.name);
+    else if (
+      JSON.stringify(x) !== JSON.stringify(before) ||
+      m.rule(x.owner, x.id).min !== prior.rule(before.owner, x.id).min ||
+      m.rule(x.owner, x.id).max !== prior.rule(before.owner, x.id).max ||
+      m.parents(x.id).join() !== prior.parents(x.id).join()
+    )
+      changes.push("Изменено · " + x.name);
+  }
+  for (const t of prior.items)
+    if (!m.itemMap.has(t.id)) changes.push("Удалено · " + t.name);
+  return (
+    <>
+      {expected && (
+        <div className={expected === comparedHash ? "notice" : "error"}>
+          {expected === comparedHash
+            ? "Исходный файл совпадает с версией из комментария."
+            : "Сравниваемый файл отличается от исходной версии."}
+        </div>
+      )}
+      <p>
+        Сравнение карточек по идентификаторам. Дополнительные аксиомы проверяйте
+        в исходном коде.
+      </p>
+      {changes.length ? (
+        changes.map((c, i) => <div key={i}>{c}</div>)
+      ) : (
+        <p>Карточки совпадают.</p>
+      )}
+    </>
+  );
+}
+const root = createRoot(document.getElementById("root")!);
+async function boot() {
+  try {
+    const user: User = restricted
+      ? await api<User>("me")
+      : { login: "", role: "author", temporary: false, enabled: true };
+    const embedded = document.getElementById("wasm")?.textContent;
+    if (embedded) {
+      const bytes = Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0));
+      await init({ module_or_path: bytes });
+    } else await init();
+    root.render(<App user={user} initial={parse(sample, "ttl")} />);
+  } catch (e) {
+    root.render(
+      <div className="blank">
+        <h1>Редактор не открылся</h1>
+        <p>{String(e)}</p>
+        <button className="primary" onClick={() => location.reload()}>
+          Повторить
+        </button>
+      </div>,
+    );
+  }
+}
+void boot();

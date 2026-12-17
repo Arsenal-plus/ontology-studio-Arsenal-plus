@@ -1,0 +1,9 @@
+services:
+  editor:
+    networks:
+      edge:
+        aliases: [ontograph-editor]
+networks:
+  edge:
+    external: true
+    name: "${PROXY_NETWORK:?Supply the Caddy network}"
