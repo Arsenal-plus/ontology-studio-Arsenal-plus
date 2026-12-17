@@ -82,16 +82,14 @@ export function Nearby({
 }) {
   const [listed, setList] = useState(false);
   const links = m.relates.filter((p) => p.owner === x.id || p.target === x.id);
+  const isEntity = (id: string) => m.itemMap.get(id)?.kind === "entity";
   const sources = links.filter((p) => p.target === x.id),
     targets = links.filter((p) => p.owner === x.id);
   const complex =
     sources.length > 3 ||
     targets.length > 3 ||
     links.some(
-      (t) =>
-        t.owner === t.target ||
-        !m.itemMap.has(t.target) ||
-        !m.itemMap.has(t.owner),
+      (t) => t.owner === t.target || !isEntity(t.target) || !isEntity(t.owner),
     );
   const list = listed || complex;
   const [w, setW] = useState(860);
@@ -102,6 +100,23 @@ export function Nearby({
     return () => obs.disconnect();
   }, []);
   const isList = list || w < 656;
+  function endpoint(id: string) {
+    const name = m.name(id);
+    if (!isEntity(id)) return <span>{name || "Не указано"}</span>;
+    return (
+      <a
+        href="#entity-card"
+        title={"Открыть карточку «" + name + "»"}
+        aria-current={id === x.id ? "location" : undefined}
+        onClick={(event) => {
+          event.preventDefault();
+          onSelect(id);
+        }}
+      >
+        {name}
+      </a>
+    );
+  }
   const height = Math.max(sources.length, targets.length) > 2 ? 265 : 212;
   const left = Math.max(16, Math.min(w * 0.045, 64)),
     width = Math.min(180, w * 0.202),
@@ -221,24 +236,24 @@ export function Nearby({
             const other = p.owner === x.id ? p.target : p.owner;
             return (
               <div className="listed" key={p.id}>
-                <button
-                  className="plain relationRow"
-                  onClick={() => onEdit(p)}
-                  title={"Изменить связь «" + p.name + "»"}
-                >
-                  <span className="srOnly">Изменить связь</span>
-                  <Link2 aria-hidden="true" />
-                  <span className="relationText">
+                <div className="relationText">
+                  <button
+                    className="plain relationRow"
+                    onClick={() => onEdit(p)}
+                    title={"Изменить связь «" + p.name + "»"}
+                  >
+                    <span className="srOnly">Изменить связь</span>
+                    <Link2 aria-hidden="true" />
                     <strong>{p.name}</strong>
-                    <span className="endpoints">
-                      <span>{m.name(p.owner)}</span>
-                      <ArrowRight aria-hidden="true" />
-                      <span className="srOnly">направление к</span>
-                      <span>{m.name(p.target)}</span>
-                    </span>
+                  </button>
+                  <span className="endpoints">
+                    {endpoint(p.owner)}
+                    <ArrowRight aria-hidden="true" />
+                    <span className="srOnly">направление к</span>
+                    {endpoint(p.target)}
                   </span>
-                </button>
-                {m.itemMap.has(other) && (
+                </div>
+                {isEntity(other) && (
                   <button
                     aria-label={"Открыть " + m.name(other)}
                     className="icon"

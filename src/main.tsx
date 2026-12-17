@@ -377,6 +377,7 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
   }, [drawer]);
   const input = useRef<HTMLInputElement>(null),
     panel = useRef<HTMLElement>(null),
+    cardTitle = useRef<HTMLHeadingElement>(null),
     finder = useRef<HTMLInputElement>(null);
   const x = m.entities.find((t) => t.id === selected) || m.entities[0];
   const dirty = rows !== saved;
@@ -939,7 +940,9 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
                 <div className="hero">
                   <Glyph x={x} big />
                   <div className="title">
-                    <h1>{x.name}</h1>
+                    <h1 id="entity-card" ref={cardTitle} tabIndex={-1}>
+                      {x.name}
+                    </h1>
                     {x.desc && <p>{x.desc}</p>}
                     {m.parents(x.id).map((id) => (
                       <button
@@ -961,10 +964,14 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
                   </button>
                 </div>
                 <Nearby
-                  key={x.id}
                   m={m}
                   x={x}
-                  onSelect={open}
+                  onSelect={(id) => {
+                    open(id);
+                    requestAnimationFrame(() =>
+                      cardTitle.current?.focus({ preventScroll: true }),
+                    );
+                  }}
                   onEdit={itemEdit}
                   onCreate={() => add("relation")}
                 />
@@ -1296,8 +1303,9 @@ function App({ user, initial }: { user: User; initial: Row[] }) {
             <h3>Свойство или связь?</h3>
             <p>
               Если нужен текст, число или дата, добавьте свойство. Для перехода
-              к другой сущности добавьте связь. Нажмите на подпись линии, чтобы
-              изменить связь.
+              к другой сущности добавьте связь. В списке связей нажмите на
+              название сущности с любой стороны стрелки, чтобы открыть её
+              карточку. Чтобы изменить связь, нажмите на её название.
             </p>
             <h3>У связи есть свои свойства?</h3>
             <p>
