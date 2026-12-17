@@ -43,7 +43,6 @@ import {
   Trash2,
   ArrowUpRight,
   BookOpen,
-  Download,
   FileText,
   Ellipsis,
   ChevronsUpDown,
@@ -82,10 +81,20 @@ import { Glyph, Nearby, MapView } from "./Map";
 import {
   clearSession,
   restoreSnapshot,
+  rememberFile,
+  restoreFile,
   saveSnapshot,
   saveView,
   type Restored,
 } from "./session";
+import {
+  checkOriginal,
+  diskError,
+  maxFileBytes,
+  writeModel,
+  type FileRef,
+} from "./disk";
+import { SaveDialog, type SaveAction } from "./SaveDialog";
 
 const external = {
   target: "_blank",
@@ -179,16 +188,12 @@ type Popup =
   | "compare"
   | "close"
   | null;
-type FileRef = {
-  getFile: () => Promise<File>;
-  createWritable: () => Promise<{
-    write: (text: string) => Promise<void>;
-    close: () => Promise<void>;
-  }>;
-};
 const browser = window as Window & {
   showOpenFilePicker?: (opts: object) => Promise<FileRef[]>;
+  showSaveFilePicker?: (opts: object) => Promise<FileRef>;
 };
+const canConnect = window.self === window.top && !!browser.showOpenFilePicker;
+const canCreate = window.self === window.top && !!browser.showSaveFilePicker;
 const inputTypes = [
   {
     description: "Онтология",
@@ -391,7 +396,7 @@ function App({
     [fmt, format] = useState<Format>(restored?.fmt ?? "owl"),
     [other, compare] = useState<Model | null>(null);
   const [comparedHash, compareHash] = useState("");
-  const [fileHandle, handle] = useState<FileRef | null>(null);
+  const [disk, setDisk] = useState(() => restoreFile(restored));
   const ioLock = useRef(false);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
@@ -416,7 +421,6 @@ function App({
   const dirty = rows !== saved;
   const keepSnapshot = !demo || dirty;
   const [recoveryError, setRecoveryError] = useState(restoreFailed);
-  const [restoredCopy, setRestoredCopy] = useState(!!restored);
   const pendingWrite = useRef<AbortController | null>(null);
   const alreadyStored = useRef(!!restored);
   useLayoutEffect(() => {
@@ -432,7 +436,16 @@ function App({
     const writer = new AbortController();
     pendingWrite.current = writer;
     saveSnapshot(
-      { login: user.login, rows, filename, fmt, dirty, demo, base },
+      {
+        login: user.login,
+        rows,
+        filename,
+        fmt,
+        dirty,
+        demo,
+        base,
+        diskKey: disk?.key,
+      },
       writer.signal,
     )
       .then(
@@ -447,7 +460,7 @@ function App({
         if (pendingWrite.current === writer) pendingWrite.current = null;
       });
     return () => writer.abort();
-  }, [user.login, rows, filename, fmt, dirty, demo, base, keepSnapshot]);
+  }, [user.login, rows, filename, fmt, dirty, demo, base, keepSnapshot, disk]);
   useLayoutEffect(() => {
     if (keepSnapshot) saveView({ selected, tab });
   }, [keepSnapshot, selected, tab]);
@@ -504,8 +517,13 @@ function App({
   const leave = () =>
     !dirty ||
     confirm("Есть несохранённые изменения. Закрыть модель без сохранения?");
-  function replace(r: Row[], name: string, example = false, created = false) {
-    setRestoredCopy(false);
+  function replace(
+    r: Row[],
+    name: string,
+    example = false,
+    created = false,
+    ref: FileRef | null = null,
+  ) {
     setRecoveryError(false);
     setVersions([
       version(
@@ -526,7 +544,7 @@ function App({
     open(example ? "https://example.org/orders#Purchase" : "");
     close();
     setBase("");
-    handle(null);
+    setDisk(rememberFile(ref));
     compare(null);
   }
   async function read(
@@ -539,7 +557,7 @@ function App({
     wait(true);
     fail("");
     try {
-      if (file.size > 12 * 1024 * 1024)
+      if (file.size > maxFileBytes)
         throw Error("Максимальный размер файла — 12 МБ.");
       const bytes = await file.arrayBuffer();
       let text: string;
@@ -562,10 +580,9 @@ function App({
       }
       if (!otherMode) {
         const stamp = await hash(text);
-        replace(data.rows, file.name);
+        replace(data.rows, file.name, false, false, ref);
         format(data.format);
         setBase(stamp);
-        handle(ref);
         say("Открыт файл " + file.name);
       } else {
         compareHash(await hash(text));
@@ -580,12 +597,33 @@ function App({
       wait(false);
     }
   }
+  async function dropFile(data: DataTransfer) {
+    const file = data.files[0];
+    if (!file) return;
+    const item = Array.from(data.items).find(
+      (entry) => entry.kind === "file",
+    ) as
+      | (DataTransferItem & {
+          getAsFileSystemHandle?: () => Promise<FileRef | null>;
+        })
+      | undefined;
+    // Obtain the handle during the drop event, before DataTransfer expires.
+    let ref: FileRef | null = null;
+    try {
+      ref = (await item?.getAsFileSystemHandle?.()) ?? null;
+    } catch {
+      // The read-only File is still usable.
+    }
+    await read(
+      file,
+      false,
+      ref?.name === file.name && typeof ref.createWritable === "function"
+        ? ref
+        : null,
+    );
+  }
   async function choose() {
-    if (
-      !browser.showOpenFilePicker ||
-      modal === "compare" ||
-      window.self !== window.top
-    ) {
+    if (!canConnect || !browser.showOpenFilePicker || modal === "compare") {
       input.current?.click();
       return;
     }
@@ -600,27 +638,54 @@ function App({
     }
   }
   const beginSave = () => popup("save");
-  async function save(form: HTMLFormElement, overwrite = false) {
+  async function save(action: SaveAction, targetFormat = fmt, name = "") {
     if (ioLock.current) return;
     ioLock.current = true;
     wait(true);
+    fail("");
+    let picking = false;
     try {
-      const name = String(new FormData(form).get("file") || "")
-        .trim()
-        .replace(/\.(ttl|owl|rdf|xml)$/i, "");
-      if (!name || /[\\/:*?"<>|]/.test(name))
-        throw Error("Укажите допустимое имя файла.");
-      const full = name + "." + fmt;
-      if (overwrite && filename.toLowerCase() !== full.toLowerCase())
-        throw Error(
-          "Для нового имени выберите «Скачать». Открытый файл останется без изменений.",
+      const original = { filename, fmt, base };
+      if (action === "connect") {
+        picking = true;
+        const [ref] = await browser.showOpenFilePicker!({
+          types: inputTypes,
+          multiple: false,
+        });
+        picking = false;
+        if (!ref) return;
+        await checkOriginal(ref, original);
+        setDisk(rememberFile(ref));
+        return;
+      }
+      if (action === "update") {
+        if (!disk || !base || demo) throw Error("Сначала выберите оригинал.");
+        if (!dirty) {
+          // Avoid rewriting comments and formatting on an unchanged model.
+          await checkOriginal(disk.ref, original);
+          close();
+          say("Нет изменений для сохранения");
+          return;
+        }
+        const stamp = await writeModel(
+          disk.ref,
+          serialize(rows, fmt),
+          original,
         );
-      const text = serialize(rows, fmt);
-      if (new Blob([text]).size > 12 * 1024 * 1024) {
-        if (overwrite)
-          throw Error(
-            "После экспорта размер превышает 12 МБ. Для защиты оригинала сохраните отдельную копию.",
-          );
+        setBase(stamp);
+        setSaved(rows);
+        close();
+        say("Изменения сохранены в «" + filename + "»");
+        return;
+      }
+      const stem = name.trim().replace(/\.(ttl|owl|rdf|xml)$/i, "");
+      if (!stem || /[\\/:*?"<>|]/.test(stem))
+        throw Error("Укажите допустимое имя файла.");
+      const full = stem + "." + targetFormat;
+      const text = serialize(rows, targetFormat);
+      if (new Blob([text]).size > maxFileBytes) {
+        if (action === "create")
+          throw Error("Файл больше 12 МБ. Скачайте его отдельной копией.");
         if (
           !confirm(
             "Сохранённый файл будет больше 12 МБ. Его не получится снова открыть в этом редакторе. Всё равно скачать?",
@@ -628,27 +693,48 @@ function App({
         )
           return;
       }
-      if (overwrite && fileHandle) {
-        if ((await hash(await (await fileHandle.getFile()).text())) !== base)
-          throw Error(
-            "Файл изменился с момента открытия. Сохраните копию и сравните версии.",
-          );
-        const target = await fileHandle.createWritable();
-        await target.write(text);
-        await target.close();
+      if (action === "create") {
+        picking = true;
+        const ref = await browser.showSaveFilePicker!({
+          suggestedName: full,
+          types: [
+            {
+              description: "Онтология",
+              accept:
+                targetFormat === "ttl"
+                  ? { "text/turtle": [".ttl"] }
+                  : { "application/rdf+xml": [".owl"] },
+            },
+          ],
+          excludeAcceptAllOption: true,
+        });
+        picking = false;
+        if (!ref.name.toLowerCase().endsWith("." + targetFormat))
+          throw Error("Укажите расширение ." + targetFormat);
+        const stamp = await writeModel(ref, text);
+        setBase(stamp);
+        setDisk(rememberFile(ref));
+        fileName(ref.name);
+        format(targetFormat);
+        isDemo(false);
+        setSaved(rows);
+        say("Модель сохранена в «" + ref.name + "»");
       } else {
         download(text, full);
-        handle(null);
+        // Exporting a copy must not detach the original or mark it as updated.
+        if (!base || (!disk && !canConnect)) {
+          setBase(await hash(text));
+          fileName(full);
+          format(targetFormat);
+          isDemo(false);
+          setSaved(rows);
+        }
+        say("Файл подготовлен для скачивания");
       }
-      setSaved(rows);
-      setRestoredCopy(false);
-      if (overwrite) setBase(await hash(text));
-      fileName(overwrite ? filename : full);
-      isDemo(false);
       close();
-      say(overwrite ? "Файл обновлён" : "Файл подготовлен для скачивания");
     } catch (e) {
-      fail((e as Error).message);
+      const error = e as Error;
+      if (!picking || error.name !== "AbortError") fail(diskError(error));
     } finally {
       ioLock.current = false;
       wait(false);
@@ -668,6 +754,7 @@ function App({
     const warn = (e: BeforeUnloadEvent) => {
       if (
         dirty ||
+        ioLock.current ||
         (keepSnapshot && (recoveryError || pendingWrite.current)) ||
         editing ||
         (modal === "source" && code !== original.current)
@@ -677,6 +764,7 @@ function App({
       }
     };
     const keys = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") e.preventDefault();
       if (modal || editing) return;
       if (e.key === "Escape") toggle(false);
       if (e.key === "/" && document.activeElement !== finder.current) {
@@ -686,9 +774,9 @@ function App({
       }
       if (!(e.ctrlKey || e.metaKey)) return;
       const k = e.code;
-      if (k === "KeyS") {
-        e.preventDefault();
+      if (k === "KeyS" && !e.repeat) {
         beginSave();
+        if (disk && dirty && !e.shiftKey) void save("update");
       }
       if (k === "KeyO") {
         e.preventDefault();
@@ -708,7 +796,7 @@ function App({
     const drop = (e: DragEvent) => {
       e.preventDefault();
       if (!modal && !editing && e.dataTransfer?.files[0])
-        void read(e.dataTransfer.files[0]);
+        void dropFile(e.dataTransfer);
     };
     window.addEventListener("keydown", keys);
     window.addEventListener("beforeunload", warn);
@@ -1035,7 +1123,7 @@ function App({
         {recoveryError && (
           <div className="error" role="alert">
             {keepSnapshot
-              ? "Браузер не смог сохранить копию вкладки. Скачайте файл перед обновлением страницы."
+              ? "Браузер не смог сохранить копию вкладки. Сохраните файл перед обновлением страницы."
               : "Не удалось восстановить модель. Откройте файл с компьютера."}
           </div>
         )}
@@ -1245,7 +1333,7 @@ function App({
               onDrop={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (e.dataTransfer.files[0]) void read(e.dataTransfer.files[0]);
+                void dropFile(e.dataTransfer);
               }}
             >
               <FolderOpen />
@@ -1280,73 +1368,20 @@ function App({
         </Modal>
       )}
       {modal === "save" && (
-        <Modal title="Сохранить модель" close={close}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save(e.currentTarget);
-            }}
-          >
-            <div className="pad formBody">
-              <ErrorNote error={error} />
-              <label>
-                Имя файла
-                <input
-                  required
-                  name="file"
-                  defaultValue={filename.replace(/\.[^.]+$/, "")}
-                />
-              </label>
-              <div className="pair">
-                {(["owl", "ttl"] as const).map((f) => (
-                  <button
-                    className="choice"
-                    type="button"
-                    key={f}
-                    aria-pressed={fmt === f}
-                    onClick={() => format(f)}
-                  >
-                    <FileText />
-                    {f === "owl" ? "OWL · RDF/XML" : "TTL · Turtle"}
-                    {fmt === f && <Check />}
-                  </button>
-                ))}
-              </div>
-              <p>
-                {restoredCopy
-                  ? "После обновления страницы вы работаете с копией из вкладки. Скачайте её, чтобы сохранить правки на компьютере. Оригинал на диске не изменится."
-                  : "Один файл со всей моделью и правилами. Сохраните его в папке проекта или передайте коллеге."}
-              </p>
-              {decision && (
-                <p className="hint">
-                  Файл содержит комментарии и имена участников согласования.
-                </p>
-              )}
-              {fileHandle && filename.toLowerCase().endsWith("." + fmt) && (
-                <button
-                  disabled={busy}
-                  type="button"
-                  className="outline"
-                  onClick={(e) => {
-                    if (confirm("Обновить открытый файл «" + filename + "»?"))
-                      void save(e.currentTarget.form!, true);
-                  }}
-                >
-                  Обновить открытый файл
-                </button>
-              )}
-            </div>
-            <div className="foot">
-              <button className="outline" type="button" onClick={close}>
-                Отмена
-              </button>
-              <button disabled={busy} className="primary">
-                <Download />
-                Скачать .{fmt}
-              </button>
-            </div>
-          </form>
-        </Modal>
+        <SaveDialog
+          filename={filename}
+          fmt={fmt}
+          hasOriginal={!!base && !demo}
+          connected={!!disk}
+          canConnect={canConnect}
+          canCreate={canCreate}
+          busy={busy}
+          error={error}
+          hasNotes={!!decision}
+          clearError={() => fail("")}
+          close={close}
+          save={save}
+        />
       )}
       {modal === "source" && (
         <Modal
@@ -1427,13 +1462,21 @@ function App({
               Создайте отдельную сущность. Например, «Участие» связывает
               сотрудника с закупкой и хранит его роль в ней.
             </p>
+            <h3>Как сохранить изменения на компьютере</h3>
+            <p>
+              В меню «Сохранить» нажмите «Сохранить в файл». Ctrl + S сразу
+              запишет правки в подключённый файл. Если браузер потерял доступ к
+              файлу, нажмите «Выбрать оригинал». Правки останутся в редакторе.
+              Чтобы изменить формат или передать файл коллеге, скачайте копию.
+              Если прямая запись недоступна, сохраните загрузку в нужной папке.
+            </p>
             <h3>Как работать вместе</h3>
             <p>
               В истории оставьте комментарий и передайте сохранённый файл
               коллеге. Для сверки правок используйте «Сравнить с файлом». После
               обновления страницы восстановятся модель и применённые правки.
-              Перед закрытием вкладки скачайте результат. Чтобы убрать временную
-              копию, откройте учебный пример.
+              Перед закрытием вкладки сохраните результат. Чтобы убрать
+              временную копию, откройте учебный пример.
             </p>
             <p>
               Ctrl + S — сохранить, Ctrl + Z — отменить, / — поиск. Исходный код
@@ -1520,6 +1563,7 @@ async function boot() {
         restoreFailed = true;
       }
     }
+    if (!restored) rememberFile(null);
     root.render(
       <App
         user={user}

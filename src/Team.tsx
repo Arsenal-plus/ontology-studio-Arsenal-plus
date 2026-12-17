@@ -453,7 +453,7 @@ export function Timeline({
                     ))}
                   {latest && (
                     <button className="outline" onClick={save}>
-                      Скачать версию
+                      Сохранить версию
                     </button>
                   )}
                 </div>
