@@ -430,19 +430,11 @@ header,
   color: var(--accent);
   background: #eaf3ff;
 }
-.c1,
-.c4,
-.c7,
-.c10,
-.c13 {
+.glyph-slate {
   color: #35547b;
   background: #eaf0f8;
 }
-.c2,
-.c5,
-.c8,
-.c11,
-.c14 {
+.glyph-cyan {
   color: #006492;
   background: #e2f4fb;
 }
