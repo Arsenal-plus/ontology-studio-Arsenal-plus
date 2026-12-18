@@ -16,6 +16,7 @@ const model: Snapshot = {
   fmt: "owl",
   login: "author",
   base: "a".repeat(64),
+  baseIri: "https://example.org/model/",
   dirty: true,
   demo: false,
   rows: [

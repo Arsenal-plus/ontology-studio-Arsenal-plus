@@ -221,6 +221,7 @@ export function Timeline({
   go,
   commit,
   save,
+  setReviewing,
   base,
   compare,
 }: {
@@ -230,6 +231,7 @@ export function Timeline({
   go: (i: number) => void;
   commit: Commit;
   save: () => void;
+  setReviewing: (active: boolean) => void;
   base: string;
   compare: (version?: Version) => void;
 }) {
@@ -271,6 +273,7 @@ export function Timeline({
   const expert = me.role !== "author",
     architect = me.role === "admin" || me.role === "architect";
   async function decide(stage: number) {
+    setReviewing(true);
     wait(true);
     fail("");
     try {
@@ -313,6 +316,7 @@ export function Timeline({
     } catch (e) {
       fail((e as Error).message);
     } finally {
+      setReviewing(false);
       wait(false);
     }
   }

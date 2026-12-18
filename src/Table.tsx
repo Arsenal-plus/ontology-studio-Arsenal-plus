@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import {
   ArrowRight,
   ClipboardPaste,
@@ -399,6 +399,7 @@ export function StatementTable({
   open,
   edit,
   commit,
+  setTableEditing,
 }: {
   m: Model;
   mode: Mode;
@@ -406,11 +407,17 @@ export function StatementTable({
   open: (id: string) => void;
   edit: (x: Item) => void;
   commit: Commit;
+  setTableEditing: (active: boolean) => void;
 }) {
   const c = useMemo(() => catalog(m), [m]);
   const facts = mode === "facts";
   const [query, search] = useState("");
   const [state, show] = useState<DialogState | null>(null);
+  useLayoutEffect(() => {
+    if (!state) return;
+    setTableEditing(true);
+    return () => setTableEditing(false);
+  }, [state, setTableEditing]);
   const [page, go] = useState(0);
   const result = useMemo(() => {
     const needle = norm(query);

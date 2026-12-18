@@ -13,6 +13,17 @@ export type FileRef = {
 
 export type Original = { filename: string; base: string; fmt: Format };
 
+export async function readFileText(file: File) {
+  if (file.size > maxFileBytes)
+    throw Error("Максимальный размер файла — 12 МБ.");
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw Error("Для открытия сохраните файл в кодировке UTF-8.");
+  }
+}
+
 // A file input returns a read-only snapshot. Reselecting the original must
 // never replace the in-memory graph, especially after restoring unsaved edits.
 export async function checkOriginal(ref: FileRef, original: Original) {
@@ -21,7 +32,7 @@ export async function checkOriginal(ref: FileRef, original: Original) {
   const file = await ref.getFile();
   if (file.size > maxFileBytes)
     throw Error("Файл на диске теперь больше 12 МБ. Скачайте копию правок.");
-  const text = await file.text();
+  const text = await readFileText(file);
   if (
     (await hash(text)) !== original.base ||
     detectFormat(text) !== original.fmt

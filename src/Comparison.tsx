@@ -11,12 +11,14 @@ export function Comparison({
   expected,
   comparedHash,
   priorName,
+  currentName = "Текущая модель",
 }: {
   prior: Model;
   m: Model;
   expected: string;
   comparedHash: string;
   priorName: string;
+  currentName?: string;
 }) {
   const [result, set] = useState<Changes | "error" | null>(null);
   const [query, search] = useState(""),
@@ -67,7 +69,7 @@ export function Comparison({
       <div className="diffTitle">
         <strong>{priorName}</strong>
         <ArrowRight />
-        <strong>Текущая модель</strong>
+        <strong>{currentName}</strong>
       </div>
       {expected && (
         <div className={expected === comparedHash ? "notice" : "error"}>

@@ -1210,6 +1210,15 @@ fieldset {
 .notice .row {
   margin-top: 9px;
 }
+.fileNotice {
+  border-radius: 0;
+  max-height: 30vh;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.fileNotice span {
+  flex: 1 1 280px;
+}
 .error {
   background: #ffefec;
   color: #982e1c;
