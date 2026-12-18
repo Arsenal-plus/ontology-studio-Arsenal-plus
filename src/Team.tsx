@@ -231,7 +231,7 @@ export function Timeline({
   commit: Commit;
   save: () => void;
   base: string;
-  compare: () => void;
+  compare: (version?: Version) => void;
 }) {
   const restricted = import.meta.env.MODE === "private";
   const [author, rename] = useState(""),
@@ -320,7 +320,7 @@ export function Timeline({
     <div className="page">
       <div className="row">
         <h1>История</h1>
-        <button className="outline" onClick={compare}>
+        <button className="outline" onClick={() => compare()}>
           Сравнить с файлом
         </button>
       </div>
@@ -497,9 +497,14 @@ export function Timeline({
                 <span>{new Date(v.at).toLocaleTimeString("ru")}</span>
               </div>
               {i < versions.length - 1 ? (
-                <button className="outline" onClick={() => go(i)}>
-                  Восстановить
-                </button>
+                <div className="bar wrap">
+                  <button className="outline" onClick={() => compare(v)}>
+                    Сравнить
+                  </button>
+                  <button className="outline" onClick={() => go(i)}>
+                    Восстановить
+                  </button>
+                </div>
               ) : (
                 <span>Текущая</span>
               )}

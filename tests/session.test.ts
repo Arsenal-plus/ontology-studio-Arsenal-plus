@@ -164,3 +164,12 @@ test("unsupported handle cloning leaves a usable file and a recoverable model", 
   assert.deepEqual(restored.rows, model.rows);
   assert.equal(restoreFile(restored), null);
 });
+
+test("reload restores both table views without reassigning existing tabs", async () => {
+  storage();
+  await saveSnapshot(model, new AbortController().signal);
+  for (const tab of [0, 1, 2, 3, 4, 5]) {
+    saveView({ ...view, tab });
+    assert.equal((await restoreSnapshot(model.login))?.tab, tab);
+  }
+});

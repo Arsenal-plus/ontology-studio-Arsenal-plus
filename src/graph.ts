@@ -168,23 +168,29 @@ export async function serializeFile(
   format: Format = defaultFormat,
 ) {
   if (format !== "ttl") return serialize(rows, format);
+  let stable: Row[];
+  try {
+    stable = await canonicalRows(rows);
+  } catch {
+    // Even a graph too complex for bounded canonicalization must be saveable.
+    stable = rows;
+  }
+  return serialize(stable, format);
+}
+
+export async function canonicalRows(rows: Row[]) {
   const linked = rows.filter(
     (t) => t.s.startsWith("_:") || (!t.dt && t.o.startsWith("_:")),
   );
-  if (!linked.length) return serialize(rows, format);
+  if (!linked.length) return rows;
   const ids = new Map<string, string>();
-  try {
-    await canonize(nTriples(linked), {
-      algorithm: "RDFC-1.0",
-      canonicalIdMap: ids,
-      inputFormat: "application/n-quads",
-      maxDeepIterations: 20000,
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    // Even a graph too complex for bounded canonicalization must be saveable.
-    return serialize(rows, format);
-  }
+  await canonize(nTriples(linked), {
+    algorithm: "RDFC-1.0",
+    canonicalIdMap: ids,
+    inputFormat: "application/n-quads",
+    maxDeepIterations: 20000,
+    signal: AbortSignal.timeout(10000),
+  });
   const rename = (id: string) => {
     if (!id.startsWith("_:")) return id;
     const stable = ids.get(id.slice(2));
@@ -192,14 +198,11 @@ export async function serializeFile(
       throw Error("Не удалось определить идентификатор пустого узла.");
     return "_:" + stable;
   };
-  return serialize(
-    rows.map((t) => {
-      const s = rename(t.s),
-        o = t.dt ? t.o : rename(t.o);
-      return s === t.s && o === t.o ? t : { ...t, s, o };
-    }),
-    format,
-  );
+  return rows.map((t) => {
+    const s = rename(t.s),
+      o = t.dt ? t.o : rename(t.o);
+    return s === t.s && o === t.o ? t : { ...t, s, o };
+  });
 }
 
 export function serialize(rows: Row[], format: Format = defaultFormat) {
