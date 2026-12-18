@@ -6,6 +6,7 @@ export type Snapshot = {
   filename: string;
   fmt: Format;
   base: string;
+  baseIri?: string;
   diskKey?: string;
   dirty: boolean;
   demo: boolean;
@@ -125,6 +126,7 @@ export async function restoreSnapshot(
     !data.rows.every(validRow) ||
     typeof data.filename !== "string" ||
     typeof data.base !== "string" ||
+    (data.baseIri !== undefined && typeof data.baseIri !== "string") ||
     typeof data.dirty !== "boolean" ||
     typeof data.demo !== "boolean" ||
     (data.fmt !== "ttl" && data.fmt !== "owl")

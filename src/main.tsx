@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -96,9 +97,11 @@ import {
   checkOriginal,
   diskError,
   maxFileBytes,
+  readFileText,
   writeModel,
   type FileRef,
 } from "./disk";
+import { watchFile, type FileNotice, type Revision } from "./fileWatch";
 import { SaveDialog, type SaveAction } from "./SaveDialog";
 
 const external = {
@@ -192,6 +195,7 @@ type Popup =
   | "help"
   | "assistant"
   | "compare"
+  | "external"
   | "close"
   | null;
 const browser = window as Window & {
@@ -405,6 +409,10 @@ function App({
   const [comparedHash, compareHash] = useState("");
   const [priorName, namePrior] = useState("");
   const [disk, setDisk] = useState(() => restoreFile(restored));
+  const [baseIri, setBaseIri] = useState(restored?.baseIri);
+  const [notice, setNotice] = useState<FileNotice>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [tableEditing, setTableEditing] = useState(false);
   const ioLock = useRef(false);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
@@ -452,6 +460,7 @@ function App({
         dirty,
         demo,
         base,
+        baseIri,
         diskKey: disk?.key,
       },
       writer.signal,
@@ -468,7 +477,18 @@ function App({
         if (pendingWrite.current === writer) pendingWrite.current = null;
       });
     return () => writer.abort();
-  }, [user.login, rows, filename, fmt, dirty, demo, base, keepSnapshot, disk]);
+  }, [
+    user.login,
+    rows,
+    filename,
+    fmt,
+    dirty,
+    demo,
+    base,
+    baseIri,
+    keepSnapshot,
+    disk,
+  ]);
   useLayoutEffect(() => {
     if (keepSnapshot) saveView({ selected, tab });
   }, [keepSnapshot, selected, tab]);
@@ -511,17 +531,65 @@ function App({
   const create = () => start({ kind: "entity" });
   const add = (kind: "attribute" | "relation" | "action") =>
     start({ kind, owner: x.id });
-  const commit: Commit = (r, title, focus) => {
+  function pushVersion(r: Row[], title: string) {
     const next = [...versions.slice(0, cursor + 1), version(r, title)].slice(
       -45,
     );
     setVersions(next);
     go(next.length - 1);
+    say(title);
+  }
+  const commit: Commit = (r, title, focus) => {
+    pushVersion(r, title);
     if (focus !== undefined) open(focus);
     edit(null);
     close();
-    say(title);
   };
+  function applyRevision(revision: Revision) {
+    pushVersion(revision.rows, "Модель обновлена с диска");
+    // Preserve the current card even if it was implicitly the first one.
+    select(x?.id || "");
+    setSaved(revision.rows);
+    setBase(revision.base);
+    format(revision.format);
+    setNotice(null);
+  }
+  const onDiskChange = useEffectEvent((change: FileNotice) => {
+    if (ioLock.current) return;
+    if (change?.kind === "revision" && !dirty) applyRevision(change);
+    else {
+      if (change) say("");
+      setNotice(change);
+    }
+  });
+  // No background changes underneath a form, a pending decision or file I/O.
+  const paused = !!modal || !!editing || busy || reviewing || tableEditing;
+  useLayoutEffect(() => {
+    if (!disk || !base || paused) return;
+    return watchFile(disk.ref, base, baseIri, onDiskChange);
+  }, [disk, base, baseIri, paused, dirty]);
+  async function acceptRevision(revision: Revision) {
+    if (!disk || ioLock.current) return;
+    ioLock.current = true;
+    wait(true);
+    try {
+      // The file may have changed again while the comparison was open.
+      await checkOriginal(disk.ref, {
+        filename,
+        fmt: revision.format,
+        base: revision.base,
+      });
+      applyRevision(revision);
+      close();
+    } catch {
+      fail(
+        "Не удалось подтвердить эту версию. Закройте сравнение, чтобы проверить файл заново.",
+      );
+    } finally {
+      ioLock.current = false;
+      wait(false);
+    }
+  }
   const leave = () =>
     !dirty ||
     confirm("Есть несохранённые изменения. Закрыть модель без сохранения?");
@@ -553,6 +621,8 @@ function App({
     open(example ? "https://example.org/orders#Purchase" : "");
     close();
     setBase("");
+    setBaseIri(undefined);
+    setNotice(null);
     setDisk(rememberFile(ref));
     compare(null);
   }
@@ -566,15 +636,8 @@ function App({
     wait(true);
     fail("");
     try {
-      if (file.size > maxFileBytes)
-        throw Error("Максимальный размер файла — 12 МБ.");
-      const bytes = await file.arrayBuffer();
-      let text: string;
-      try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      } catch {
-        throw Error("Для открытия сохраните файл в кодировке UTF-8.");
-      }
+      const text = await readFileText(file);
+      let resolvedIri: string | undefined;
       let data;
       try {
         data = loadFile(text);
@@ -585,11 +648,13 @@ function App({
             " Этот адрес используется только как идентификатор. Редактор не будет открывать его в сети.",
         );
         if (!iri?.trim()) return;
-        data = loadFile(text, iri.trim());
+        resolvedIri = iri.trim();
+        data = loadFile(text, resolvedIri);
       }
       if (!otherMode) {
         const stamp = await hash(text);
         replace(data.rows, file.name, false, false, ref, data.format);
+        setBaseIri(resolvedIri);
         setBase(stamp);
         say("Открыт файл " + file.name);
       } else {
@@ -647,7 +712,12 @@ function App({
       if ((e as Error).name !== "AbortError") input.current?.click();
     }
   }
-  const beginSave = () => popup("save");
+  const conflict = dirty && notice?.kind === "revision" ? notice : null;
+  const diskModel = useMemo(
+    () => (modal === "external" && conflict ? index(conflict.rows) : null),
+    [modal, conflict],
+  );
+  const beginSave = () => popup(conflict ? "external" : "save");
   async function save(action: SaveAction, targetFormat = fmt, name = "") {
     if (ioLock.current) return;
     ioLock.current = true;
@@ -665,6 +735,7 @@ function App({
         picking = false;
         if (!ref) return;
         await checkOriginal(ref, original);
+        setNotice(null);
         setDisk(rememberFile(ref));
         return;
       }
@@ -684,6 +755,7 @@ function App({
         );
         setBase(stamp);
         setSaved(rows);
+        setNotice(null);
         close();
         say("Изменения сохранены в «" + filename + "»");
         return;
@@ -722,6 +794,8 @@ function App({
         if (!ref.name.toLowerCase().endsWith("." + targetFormat))
           throw Error("Укажите расширение ." + targetFormat);
         const stamp = await writeModel(ref, text);
+        setBaseIri(undefined);
+        setNotice(null);
         setBase(stamp);
         setDisk(rememberFile(ref));
         fileName(ref.name);
@@ -797,7 +871,7 @@ function App({
       const k = e.code;
       if (k === "KeyS" && !e.repeat) {
         beginSave();
-        if (disk && dirty && !e.shiftKey) void save("update");
+        if (disk && dirty && !conflict && !e.shiftKey) void save("update");
       }
       if (k === "KeyO") {
         e.preventDefault();
@@ -1064,7 +1138,11 @@ function App({
                     ? "Есть изменения"
                     : demo
                       ? "Учебная модель"
-                      : "Локальный файл"}
+                      : notice?.kind === "error"
+                        ? "Ошибка чтения файла"
+                        : disk
+                          ? "Автообновление включено"
+                          : "Без автообновления"}
                 </small>
               </span>
               <Ellipsis />
@@ -1146,6 +1224,27 @@ function App({
             </button>
           </div>
         </header>
+        {conflict && (
+          <div className="row notice fileNotice" role="status">
+            <span>
+              Файл изменён на диске. Ваши правки остались в редакторе.
+            </span>
+            <button className="outline" onClick={() => popup("external")}>
+              Сравнить версии
+            </button>
+          </div>
+        )}
+        {notice?.kind === "error" && (
+          <div className="row error fileNotice" role="status">
+            <span>
+              Модель не обновлена. {notice.message} Повторим проверку
+              автоматически.
+            </span>
+            <button className="outline" onClick={() => popup("open")}>
+              Открыть заново
+            </button>
+          </div>
+        )}
         {recoveryError && (
           <div className="error" role="alert">
             {keepSnapshot
@@ -1224,6 +1323,7 @@ function App({
           {(tab === 4 || tab === 5) && (
             <StatementTable
               m={m}
+              setTableEditing={setTableEditing}
               mode={tab === 4 ? "relations" : "facts"}
               switchMode={(v) => setTab(v === "relations" ? 4 : 5)}
               open={open}
@@ -1282,6 +1382,7 @@ function App({
               go={go}
               commit={commit}
               save={beginSave}
+              setReviewing={setReviewing}
               base={base}
               compare={(v) => {
                 compare(v ? index(v.rows) : null);
@@ -1385,6 +1486,13 @@ function App({
               Модель остаётся в браузере. Временная копия позволяет обновить
               страницу. Сервер не получает содержимое файла.
             </p>
+            {base && !demo && (
+              <p className="hint">
+                {disk
+                  ? "Автообновление включено. Изменения на диске появятся после закрытия окна. При несохранённых правках вы сможете сравнить версии."
+                  : "Эта копия открыта без автообновления. Для доступа к оригиналу выберите файл через «Открыть» в настольном Chrome или Edge."}
+              </p>
+            )}
             <button className="outline" onClick={() => popup("new")}>
               <FilePlus2 />
               Создать пустую модель
@@ -1468,6 +1576,51 @@ function App({
           )}
         </Modal>
       )}
+      {modal === "external" && conflict && diskModel && (
+        <Modal title="Изменения на диске" wide close={() => !busy && close()}>
+          <div className="pad formBody">
+            <ErrorNote error={error} />
+            <p>
+              Так изменится текущая модель, если загрузить файл с диска.
+              Несохранённые правки будут заменены. Чтобы сохранить их отдельно,
+              скачайте копию.
+            </p>
+            <Comparison
+              m={diskModel}
+              prior={m}
+              priorName="Мои правки"
+              currentName="Файл на диске"
+              comparedHash={conflict.base}
+              expected=""
+            />
+          </div>
+          <div className="foot">
+            <button disabled={busy} className="outline" onClick={close}>
+              Оставить мои
+            </button>
+            <button
+              disabled={busy}
+              className="outline"
+              onClick={() =>
+                save(
+                  "download",
+                  fmt,
+                  filename.replace(/\.[^.]+$/, "") + "-мои-правки",
+                )
+              }
+            >
+              Скачать мои правки
+            </button>
+            <button
+              disabled={busy}
+              className="primary"
+              onClick={() => acceptRevision(conflict)}
+            >
+              Загрузить с диска
+            </button>
+          </div>
+        </Modal>
+      )}
       {modal === "compare" && (
         <Modal title="Сравнить версии" wide close={close}>
           <div className="pad formBody">
@@ -1529,6 +1682,14 @@ function App({
               файлу, нажмите «Выбрать оригинал». Правки останутся в редакторе.
               Чтобы изменить формат или передать файл коллеге, скачайте копию.
               Если прямая запись недоступна, сохраните загрузку в нужной папке.
+            </p>
+            <h3>Как редактировать файл с ИИ</h3>
+            <p>
+              Откройте файл в настольном Chrome или Edge и проверьте надпись
+              «Автообновление включено». Сохраните правки и попросите ИИ-агента
+              на вашем компьютере изменить этот же файл. Вернитесь во вкладку и
+              закройте диалоги. Модель обновится автоматически. Если в редакторе
+              остались правки, нажмите «Сравнить версии».
             </p>
             <h3>Как работать вместе</h3>
             <p>
