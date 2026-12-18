@@ -1,0 +1,429 @@
+/* Leave room for five destinations and both file controls. */
+@media (min-width: 901px) and (max-width: 1420px) {
+  nav {
+    gap: 15px;
+  }
+  nav button {
+    gap: 5px;
+  }
+  .appName {
+    margin-right: 5px;
+    padding-right: 13px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1320px) {
+  .controls .outline span {
+    display: none;
+  }
+}
+@media (min-width: 901px) and (max-width: 1240px) {
+  nav button > svg {
+    display: none;
+  }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .appName {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .mobileTop .arsenalLogo {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .mobileTop .arsenalLogo {
+    display: flex;
+  }
+}
+@media (max-width: 445px) {
+  nav {
+    gap: 4px;
+    justify-content: space-between;
+  }
+  nav button {
+    font-size: clamp(0.72rem, 3.22vw, 0.85rem);
+    letter-spacing: -0.02em;
+  }
+  nav small {
+    font-size: 0.68rem;
+  }
+}
+@media (max-width: 363px) {
+  nav small {
+    display: none;
+  }
+  header {
+    padding-inline: 7px;
+  }
+}
+.sheetHead {
+  gap: 14px;
+}
+.sheetBar,
+.sheetModes,
+.sheetSearch,
+.tablePager,
+.diffTitle,
+.previewCounts,
+.changeFilters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sheetBar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 18px 21px 0;
+}
+.sheetModes {
+  gap: 2px;
+  padding: 4px;
+  background: #eef3f9;
+  border-radius: 10px;
+}
+.sheetModes button {
+  padding: 7px 14px;
+  color: var(--sub);
+  border-radius: 7px;
+  font-weight: 600;
+}
+.sheetModes button:hover {
+  color: var(--accent);
+}
+.sheetModes button[aria-pressed="true"] {
+  box-shadow: 0 1px 3px #1a3d6424;
+  background: white;
+  color: var(--accent);
+}
+.sheetModes button span {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.sheetSearch {
+  height: 42px;
+  width: min(285px, 100%);
+  padding: 0 6px 0 12px;
+  color: var(--muted);
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+}
+.sheetSearch > svg {
+  width: 17px;
+}
+.sheetSearch input {
+  background: transparent;
+  border: none;
+  flex: 1;
+  outline: none;
+  font-size: 0.9rem;
+}
+.sheetSearch:focus-within {
+  outline: 2px solid var(--focus);
+}
+.sheetHelp {
+  font-size: 0.88rem;
+  padding: 13px 23px 19px;
+}
+.dataSheet {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+}
+.dataSheet th,
+.dataSheet td {
+  padding: 10px 14px;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.dataSheet th {
+  font-size: 0.82rem;
+  background: #f7f9fc;
+  color: var(--muted);
+  font-weight: 600;
+}
+.dataSheet tr > :first-child {
+  padding-left: 22px;
+}
+.dataSheet tr > :last-child {
+  width: 62px;
+}
+.dataSheet tbody tr:is(:hover, :focus-within) {
+  background: #f7faff;
+}
+.cellName,
+.cellLink,
+.cellText {
+  max-width: 100%;
+  min-height: 38px;
+  text-align: left;
+  font-size: 0.94rem;
+  font-weight: 600;
+  justify-content: flex-start;
+}
+.cellLink {
+  gap: 10px;
+}
+.cellName {
+  color: var(--accent);
+}
+.cellLink span {
+  min-width: 0;
+}
+.cellName:hover,
+.cellLink:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.cellText {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  white-space: pre-wrap;
+}
+.cellText small {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 450;
+}
+.sheetBottom {
+  padding: 10px 17px;
+}
+.sheetEmpty {
+  text-align: center;
+  padding: 46px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.tablePager {
+  justify-content: center;
+  font-size: 0.86rem;
+  color: var(--sub);
+}
+.cellFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.previewCounts,
+.changeFilters {
+  flex-wrap: wrap;
+  font-size: 0.87rem;
+  gap: 8px 14px;
+}
+.previewCounts strong {
+  color: #096455;
+}
+.previewRows {
+  max-height: 32vh;
+  overflow: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.previewLine {
+  display: flex;
+  gap: 10px;
+  font-size: 0.87rem;
+  padding: 9px 14px;
+  overflow-wrap: anywhere;
+}
+.previewLine + .previewLine,
+.diffRows details + details {
+  border-top: 1px solid var(--line);
+}
+.previewLine input {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  cursor: pointer;
+  margin: 2px 0;
+}
+.previewLine > span {
+  min-width: 46px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.previewLine p {
+  font-size: 0.82rem;
+}
+.previewLine[data-status="error"] {
+  background: #ffefec;
+  color: #982e1c;
+}
+.previewLine[data-status="error"] p {
+  color: #982e1c;
+}
+.previewLine[data-status="add"] p {
+  color: #096455;
+}
+.previewLine[data-status="skip"],
+.previewLine[data-status="excluded"] {
+  color: var(--muted);
+  background: #f5f7fa;
+}
+.diffTitle {
+  color: var(--navy);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.diffTitle svg {
+  width: 18px;
+}
+.changeFilters {
+  gap: 7px;
+}
+.changeFilters .choice {
+  font-size: 0.85rem;
+  padding: 6px 12px;
+}
+.diffRows {
+  overflow-wrap: anywhere;
+}
+.diffRows details {
+  padding: 12px 0;
+}
+.diffRows code {
+  display: block;
+  padding: 10px;
+  font-size: 0.78rem;
+  background: var(--bg);
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+.diffLine {
+  font-size: 0.92rem;
+  font-weight: 535;
+  justify-content: flex-start;
+}
+.diffLine b {
+  font-weight: 620;
+  color: var(--navy);
+}
+.diffLine > svg {
+  margin-left: auto;
+}
+.changeMark {
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+}
+.added .changeMark {
+  background: #dcf5ec;
+  color: #056049;
+}
+.removed .changeMark {
+  background: #ffece8;
+  color: #a52a20;
+}
+@media (max-width: 680px) {
+  .sheetHead .bar {
+    width: 100%;
+    gap: 6px;
+  }
+  .sheetHead button {
+    flex: 1;
+    font-size: 0.84rem;
+    padding-inline: 6px;
+    gap: 5px;
+    white-space: normal;
+  }
+  .sheetBar {
+    padding: 12px 13px 0;
+  }
+  .sheetModes,
+  .sheetSearch {
+    width: 100%;
+  }
+  .sheetSearch input {
+    font-size: 1rem;
+  }
+  .sheetModes button {
+    flex: 1;
+    padding: 8px;
+    gap: 5px;
+    font-size: 0.86rem;
+  }
+  .sheetHelp {
+    padding: 12px 14px;
+    font-size: 0.83rem;
+  }
+  .cellFields {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .changeFilters {
+    gap: 5px;
+  }
+  .changeFilters .choice {
+    padding-inline: 7px;
+    font-size: 0.8rem;
+  }
+  .dataSheet,
+  .dataSheet tbody {
+    display: block;
+  }
+  .dataSheet thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .dataSheet tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px;
+    padding: 9px 12px;
+    border-block-start: 1px solid var(--line);
+  }
+  .dataSheet tr > td:not(:last-child) {
+    padding: 0;
+    min-width: 0;
+    border: none;
+    display: grid;
+    align-items: center;
+    gap: 8px;
+    grid-template-columns: 30% minmax(0, 1fr);
+    grid-column: 1;
+  }
+  .dataSheet td:before {
+    content: attr(data-label);
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+  .dataSheet tr > td:last-child {
+    border: none;
+    grid-column: 2;
+    grid-row: 1/4;
+    width: auto;
+    padding: 0;
+  }
+  .cellLink .glyph {
+    display: none;
+  }
+  .cellName,
+  .cellText,
+  .cellLink {
+    min-height: 34px;
+    font-size: 0.88rem;
+  }
+  .sheetBottom {
+    border-top: 1px solid var(--line);
+    padding: 8px;
+  }
+  .sheetEmpty {
+    padding: 32px 12px;
+  }
+}
+
+.cardChanges div {
+  max-height: 24vh;
+  overflow: auto;
+  font-size: 0.9rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

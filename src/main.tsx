@@ -16,6 +16,7 @@ import {
   Undo2,
   Redo2,
   PanelsTopLeft,
+  Table2,
   Network,
   ShieldCheck,
   History,
@@ -48,6 +49,9 @@ import {
   ChevronsUpDown,
 } from "lucide-react";
 import "./ui.css";
+import "./table.css";
+import { StatementTable } from "./Table";
+import { Comparison } from "./Comparison";
 import sample from "./demo.ttl?raw";
 import {
   BaseIriRequired,
@@ -167,10 +171,11 @@ function BrandLinks() {
 
 const restricted = import.meta.env.MODE === "private";
 const tabs = [
-  ["Карточка", PanelsTopLeft],
-  ["Карта", Network],
-  ["Проверка", ShieldCheck],
-  ["История", History],
+  [0, "Карточка", PanelsTopLeft],
+  [1, "Карта", Network],
+  [4, "Таблица", Table2],
+  [2, "Проверка", ShieldCheck],
+  [3, "История", History],
 ] as const;
 const version = (rows: Row[], label: string) => ({
   rows,
@@ -398,6 +403,7 @@ function App({
     [fmt, format] = useState<Format>(restored?.fmt ?? defaultFormat),
     [other, compare] = useState<Model | null>(null);
   const [comparedHash, compareHash] = useState("");
+  const [priorName, namePrior] = useState("");
   const [disk, setDisk] = useState(() => restoreFile(restored));
   const ioLock = useRef(false);
   const drawerTrigger = useRef<HTMLButtonElement>(null);
@@ -588,10 +594,12 @@ function App({
         say("Открыт файл " + file.name);
       } else {
         compareHash(await hash(text));
+        namePrior(file.name);
         compare(index(data.rows));
         popup("compare");
       }
     } catch (e) {
+      if (otherMode) compare(null);
       show(otherMode ? "compare" : "open");
       fail((e as Error).message);
     } finally {
@@ -766,6 +774,7 @@ function App({
         ioLock.current ||
         (keepSnapshot && (recoveryError || pendingWrite.current)) ||
         editing ||
+        !!document.querySelector(".statementPage dialog[open]") ||
         (modal === "source" && code !== original.current)
       ) {
         e.preventDefault();
@@ -774,9 +783,12 @@ function App({
     };
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") e.preventDefault();
-      if (modal || editing) return;
+      if (modal || editing || document.querySelector("dialog[open]")) return;
+      const typing = (e.target as HTMLElement)?.closest?.(
+        "input,textarea,select,[contenteditable]",
+      );
       if (e.key === "Escape") toggle(false);
-      if (e.key === "/" && document.activeElement !== finder.current) {
+      if (e.key === "/" && !typing) {
         e.preventDefault();
         toggle(window.innerWidth <= 900);
         setTimeout(() => finder.current?.focus(), 25);
@@ -791,7 +803,7 @@ function App({
         e.preventDefault();
         popup("open");
       }
-      if (k === "KeyZ" && document.activeElement !== finder.current) {
+      if (k === "KeyZ" && !typing) {
         e.preventDefault();
         go(
           Math.min(
@@ -804,7 +816,12 @@ function App({
     const block = (e: DragEvent) => e.preventDefault();
     const drop = (e: DragEvent) => {
       e.preventDefault();
-      if (!modal && !editing && e.dataTransfer?.files[0])
+      if (
+        !modal &&
+        !editing &&
+        !document.querySelector("dialog[open]") &&
+        e.dataTransfer?.files[0]
+      )
         void dropFile(e.dataTransfer);
     };
     window.addEventListener("keydown", keys);
@@ -1073,12 +1090,12 @@ function App({
           </div>
           <div className="appName">Онтограф</div>
           <nav aria-label="Разделы редактора">
-            {tabs.map(([label, Icon], i) => (
+            {tabs.map(([i, label, Icon]) => (
               <button
                 key={label}
-                aria-pressed={tab === i}
+                aria-pressed={tab === i || (tab === 5 && i === 4)}
                 onClick={() => {
-                  setTab(i);
+                  setTab(i === 4 && tab === 5 ? 5 : i);
                   panel.current?.scrollTo(0, 0);
                 }}
               >
@@ -1204,6 +1221,16 @@ function App({
                 </button>
               </div>
             ))}
+          {(tab === 4 || tab === 5) && (
+            <StatementTable
+              m={m}
+              mode={tab === 4 ? "relations" : "facts"}
+              switchMode={(v) => setTab(v === "relations" ? 4 : 5)}
+              open={open}
+              edit={itemEdit}
+              commit={commit}
+            />
+          )}
           {tab === 2 && (
             <div className="page">
               <h1>Проверка модели</h1>
@@ -1256,8 +1283,10 @@ function App({
               commit={commit}
               save={beginSave}
               base={base}
-              compare={() => {
-                compare(null);
+              compare={(v) => {
+                compare(v ? index(v.rows) : null);
+                namePrior(v?.label || "");
+                compareHash("");
                 popup("compare");
               }}
             />
@@ -1440,19 +1469,24 @@ function App({
         </Modal>
       )}
       {modal === "compare" && (
-        <Modal title="Сравнить с исходным файлом" close={close}>
+        <Modal title="Сравнить версии" wide close={close}>
           <div className="pad formBody">
             <ErrorNote error={error} />
-            <button className="outline" onClick={choose}>
+            <p>
+              Выберите более раннюю версию, чтобы увидеть, что добавлено и
+              удалено в текущей модели.
+            </p>
+            <button className="outline" disabled={busy} onClick={choose}>
               <FolderOpen />
               Выбрать исходный файл
             </button>
             {other && (
               <Comparison
                 m={m}
+                priorName={priorName}
                 prior={other}
                 comparedHash={comparedHash}
-                expected={decision?.base || ""}
+                expected={comparedHash ? decision?.base || "" : ""}
               />
             )}
           </div>
@@ -1472,6 +1506,16 @@ function App({
               к другой сущности добавьте связь. В списке связей нажмите на
               название сущности с любой стороны стрелки, чтобы открыть её
               карточку. Чтобы изменить связь, нажмите на её название.
+            </p>
+            <h3>Связь или факт?</h3>
+            <p>
+              В разделе «Таблица» на вкладке «Связи» опишите классы, например
+              «Закупка → включает → Товар». На вкладке «Факты» укажите
+              конкретные объекты, например «Закупка №17 → включает → Ноутбук
+              №42». Для свойств можно указать число, текст или дату. Кнопка
+              «Вставить строки» принимает три столбца из Excel. Проверьте новые
+              названия и подтвердите добавление. Отменить весь пакет можно одним
+              нажатием Ctrl + Z.
             </p>
             <h3>У связи есть свои свойства?</h3>
             <p>
@@ -1509,52 +1553,6 @@ function App({
 
 function BoxesIcon() {
   return <SquareStack size={40} />;
-}
-function Comparison({
-  prior,
-  m,
-  expected,
-  comparedHash,
-}: {
-  prior: Model;
-  m: Model;
-  expected: string;
-  comparedHash: string;
-}) {
-  const changes: string[] = [];
-  for (const x of m.items) {
-    const before = prior.itemMap.get(x.id);
-    if (!before) changes.push("Добавлено · " + x.name);
-    else if (
-      JSON.stringify(x) !== JSON.stringify(before) ||
-      m.rule(x.owner, x.id).min !== prior.rule(before.owner, x.id).min ||
-      m.rule(x.owner, x.id).max !== prior.rule(before.owner, x.id).max ||
-      m.parents(x.id).join() !== prior.parents(x.id).join()
-    )
-      changes.push("Изменено · " + x.name);
-  }
-  for (const t of prior.items)
-    if (!m.itemMap.has(t.id)) changes.push("Удалено · " + t.name);
-  return (
-    <>
-      {expected && (
-        <div className={expected === comparedHash ? "notice" : "error"}>
-          {expected === comparedHash
-            ? "Исходный файл совпадает с версией из комментария."
-            : "Сравниваемый файл отличается от исходной версии."}
-        </div>
-      )}
-      <p>
-        Сравнение карточек по идентификаторам. Дополнительные аксиомы проверяйте
-        в исходном коде.
-      </p>
-      {changes.length ? (
-        changes.map((c, i) => <div key={i}>{c}</div>)
-      ) : (
-        <p>Карточки совпадают.</p>
-      )}
-    </>
-  );
 }
 const root = createRoot(document.getElementById("root")!);
 async function boot() {

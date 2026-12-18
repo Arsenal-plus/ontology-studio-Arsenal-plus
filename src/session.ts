@@ -139,6 +139,6 @@ export async function restoreSnapshot(
   return {
     ...data,
     selected: typeof view?.selected === "string" ? view.selected : "",
-    tab: [0, 1, 2, 3].includes(view?.tab) ? view.tab : 0,
+    tab: [0, 1, 2, 3, 4, 5].includes(view?.tab) ? view.tab : 0,
   };
 }
