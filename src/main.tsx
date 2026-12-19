@@ -50,6 +50,7 @@ import {
   ChevronsUpDown,
 } from "lucide-react";
 import "./ui.css";
+import { businessView } from "./businessView";
 import { relatedDefinitions, termCode } from "./definitions";
 import "./table.css";
 import { StatementTable } from "./Table";
@@ -285,9 +286,12 @@ function Properties({
                           ? Link2
                           : Hash;
               return (
-                <button key={p.id} className="tr" onClick={() => edit(p)}>
+                <button key={p.id} className="tr" title={p.desc} onClick={() => edit(p)}>
                   <strong>
                     {p.name}
+                    {p.id.startsWith(m.root + "/document#") && (
+                      <small className="field-key">{termCode(m.root, p.id)}</small>
+                    )}
                     {p.unit ? " · " + p.unit : ""}
                   </strong>
                   <span>
@@ -418,7 +422,11 @@ function App({
       restored?.dirty ? [] : (restored?.rows ?? initial),
     );
   const rows = versions[cursor].rows,
-    m = useMemo(() => index(rows), [rows]);
+    m = useMemo(() => index(rows), [rows]),
+    business = useMemo(() => businessView(m), [m]);
+  const [technical, showTechnical] = useState(false);
+  const view = technical ? m : business;
+  const hiddenCount = m.entities.length - business.entities.length;
   const [selected, select] = useState(
       restored?.selected ?? "https://example.org/orders#Purchase",
     ),
@@ -465,7 +473,7 @@ function App({
     panel = useRef<HTMLElement>(null),
     cardTitle = useRef<HTMLHeadingElement>(null),
     finder = useRef<HTMLInputElement>(null);
-  const x = m.entities.find((t) => t.id === selected) || m.entities[0];
+  const x = view.entities.find((t) => t.id === selected) || view.entities[0];
   const dirty = rows !== saved;
   const keepSnapshot = !demo || dirty;
   const [recoveryError, setRecoveryError] = useState(restoreFailed);
@@ -527,7 +535,7 @@ function App({
   const project = m.title || filename.replace(/\.[^.]+$/, "");
   const results = useMemo(
     () =>
-      m.entities
+      view.entities
         .filter((t) =>
           norm(
             t.name +
@@ -536,14 +544,14 @@ function App({
               " " +
               termCode(m.root, t.id) +
               " " +
-              m
+              view
                 .owned(t.id)
-                .map((a) => a.name)
+                .map((a) => a.name + " " + termCode(view.root, a.id))
                 .join(" "),
           ).includes(norm(query)),
         )
         .sort((a, b) => a.name.localeCompare(b.name, "ru")),
-    [m, query],
+    [m, view, query],
   );
   const popup = (v: Popup) => {
     fail("");
@@ -552,6 +560,7 @@ function App({
   };
   const close = () => popup(null);
   const open = (id: string) => {
+    if (m.itemMap.has(id) && !business.itemMap.has(id)) showTechnical(true);
     select(id);
     setTab(0);
     toggle(false);
@@ -636,6 +645,7 @@ function App({
     fileFormat: Format = defaultFormat,
   ) {
     setRecoveryError(false);
+    showTechnical(false);
     setVersions([
       version(
         r,
@@ -1079,7 +1089,7 @@ function App({
         <div className="asideMain">
           <div className="asideHeading">
             <h2>
-              Сущности <small>{m.entities.length}</small>
+              Сущности <small>{view.entities.length}</small>
             </h2>
             <button
               className="icon"
@@ -1090,6 +1100,27 @@ function App({
               <Plus />
             </button>
           </div>
+          {hiddenCount > 0 && (
+            <label className="technical-toggle">
+              <input
+                type="checkbox"
+                checked={technical}
+                disabled={tableEditing}
+                onChange={(e) => {
+                  const enabled = e.currentTarget.checked;
+                  if (!enabled && x && !business.itemMap.has(x.id)) {
+                    const target = relatedDefinitions(m, x.id).find((id) =>
+                      business.itemMap.has(id),
+                    );
+                    select(target ?? business.entities[0]?.id ?? "");
+                  }
+                  showTechnical(enabled);
+                  search("");
+                }}
+              />
+              Показать служебные сущности ({hiddenCount})
+            </label>
+          )}
           <div className="find">
             <Search />
             <input
@@ -1297,7 +1328,7 @@ function App({
                       {x.name}
                     </h1>
                     {x.desc && <p>{x.desc}</p>}
-                    {relatedDefinitions(m, x.id).map((id) => (
+                    {relatedDefinitions(view, x.id).map((id) => (
                       <button
                         className="plain definitionLink"
                         key={id}
@@ -1312,7 +1343,7 @@ function App({
                         {m.name(id)} <ChevronRight />
                       </button>
                     ))}
-                    {m.parents(x.id).map((id) => (
+                    {view.parents(x.id).map((id) => (
                       <button
                         className="plain parent"
                         key={id}
@@ -1332,7 +1363,7 @@ function App({
                   </button>
                 </div>
                 <Nearby
-                  m={m}
+                  m={view}
                   x={x}
                   onSelect={(id) => {
                     open(id);
@@ -1343,7 +1374,7 @@ function App({
                   onEdit={itemEdit}
                   onCreate={() => add("relation")}
                 />
-                <Properties m={m} x={x} edit={itemEdit} add={add} open={open} />
+                <Properties m={view} x={x} edit={itemEdit} add={add} open={open} />
               </div>
             ) : (
               <div className="blank">
@@ -1360,7 +1391,7 @@ function App({
             ))}
           {tab === 1 &&
             (x ? (
-              <MapView m={m} selected={x.id} open={open} edit={itemEdit} />
+              <MapView m={view} selected={x.id} open={open} edit={itemEdit} />
             ) : (
               <div className="blank">
                 <button className="primary" onClick={create}>
@@ -1372,6 +1403,7 @@ function App({
           {(tab === 4 || tab === 5) && (
             <StatementTable
               m={m}
+              view={view}
               setTableEditing={setTableEditing}
               mode={tab === 4 ? "relations" : "facts"}
               switchMode={(v) => setTab(v === "relations" ? 4 : 5)}
@@ -1465,8 +1497,8 @@ function App({
           {fmt.toUpperCase()}
         </button>
         <span className="counts">
-          {m.entities.length} сущн. · {m.relates.length} связ. ·{" "}
-          {m.props.filter((p) => p.kind === "attribute").length} свойств
+          {view.entities.length} сущн. · {view.relates.length} связ. ·{" "}
+          {view.props.filter((p) => p.kind === "attribute").length} свойств
         </span>
         <BrandLinks />
       </footer>
