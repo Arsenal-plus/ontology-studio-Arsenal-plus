@@ -50,6 +50,7 @@ import {
   ChevronsUpDown,
 } from "lucide-react";
 import "./ui.css";
+import { relatedDefinitions, termCode } from "./definitions";
 import "./table.css";
 import { StatementTable } from "./Table";
 import { Comparison } from "./Comparison";
@@ -238,6 +239,7 @@ function Properties({
   add: (k: "attribute" | "action") => void;
   open: (id: string) => void;
 }) {
+  const code = termCode(m.root, x.id);
   const props = m.owned(x.id).filter((i) => i.kind === "attribute");
   const inherited = [...m.ancestors(x.id)].flatMap((p) =>
     m.owned(p).filter((t) => t.kind === "attribute"),
@@ -349,17 +351,47 @@ function Properties({
           Технические сведения
           <ChevronDown />
         </summary>
-        <p>Идентификатор IRI</p>
-        <div className="row">
-          <code>{x.id}</code>
-          <CopyText value={x.id} />
-        </div>
-        {x.source && <p>Источник · {x.source}</p>}
-        {m.byS.get(x.id)?.map((t, i) => (
-          <div className="technical" key={i}>
-            {local(t.p)} · {t.dt ? t.o : m.name(t.o)}
+        <p>Идентификатор в модели</p>
+        {code !== x.id && <code>{code}</code>}
+        <details className="iriDetails" key={x.id}>
+          <summary>Полный идентификатор (IRI) <ChevronDown /></summary>
+          <p>По этому коду программы находят термин. Веб-страницы по такому адресу может не быть.</p>
+          <div className="row">
+            <code>{x.id}</code>
+            <CopyText value={x.id} />
           </div>
-        ))}
+        </details>
+        {x.source && <p>Источник · {x.source}</p>}
+        {m.byS.get(x.id)?.map((t, i) => {
+          const item = !t.dt && t.o !== x.id ? m.itemMap.get(t.o) : undefined;
+          const fields = !t.dt && !item && !t.o.startsWith("_:")
+            ? m.byS.get(t.o)?.filter((row) => row.dt)
+            : undefined;
+          const label = m.name(t.p);
+          const target = t.dt ? t.o : m.name(t.o);
+          return (
+            <div className="technical" key={i}>
+              {item ? (
+                <>
+                  {label} ·{" "}
+                  <button className="plain definitionLink"
+                    onClick={() => item.kind === "entity" ? open(item.id) : edit(item)}>
+                    {item.name} <ChevronRight />
+                  </button>
+                </>
+              ) : fields?.length ? (
+                <details>
+                  <summary>{label} · {target}<ChevronDown /></summary>
+                  {fields.map((row, j) => (
+                    <p key={j}><strong>{m.name(row.p)}</strong> · {row.o}</p>
+                  ))}
+                </details>
+              ) : (
+                <>{label} · {target}</>
+              )}
+            </div>
+          );
+        })}
       </details>
     </>
   );
@@ -501,6 +533,8 @@ function App({
             t.name +
               " " +
               t.id +
+              " " +
+              termCode(m.root, t.id) +
               " " +
               m
                 .owned(t.id)
@@ -1263,6 +1297,21 @@ function App({
                       {x.name}
                     </h1>
                     {x.desc && <p>{x.desc}</p>}
+                    {relatedDefinitions(m, x.id).map((id) => (
+                      <button
+                        className="plain definitionLink"
+                        key={id}
+                        onClick={() => {
+                          search("");
+                          open(id);
+                          requestAnimationFrame(() =>
+                            cardTitle.current?.focus({ preventScroll: true }),
+                          );
+                        }}
+                      >
+                        {m.name(id)} <ChevronRight />
+                      </button>
+                    ))}
                     {m.parents(x.id).map((id) => (
                       <button
                         className="plain parent"
@@ -1652,6 +1701,12 @@ function App({
             <p>
               Выберите сущность в словаре или откройте свой файл. Начать с нуля
               можно в меню «Открыть».
+            </p>
+            <h3>Как открыть определение</h3>
+            <p>
+              Найдите сущность по названию, коду или полному идентификатору.
+              Под описанием можно перейти к связанным определениям из открытого
+              файла. Полный код для копирования находится в технических сведениях.
             </p>
             <h3>Свойство или связь?</h3>
             <p>

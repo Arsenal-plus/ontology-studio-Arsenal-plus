@@ -827,10 +827,10 @@ summary {
 summary svg {
   width: 17px;
 }
-details[open] summary svg {
+details[open] > summary svg {
   transform: rotate(180deg);
 }
-details[open] summary {
+details[open] > summary {
   margin-bottom: 12px;
 }
 footer {
@@ -1321,6 +1321,35 @@ code,
 .code {
   font: 14px/1.55 monospace;
   overflow-wrap: anywhere;
+}
+.definitionLink {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  max-width: 100%;
+}
+.title .definitionLink {
+  margin: 7px 6px 0 0;
+  background: var(--soft);
+  padding: 5px 10px;
+}
+.iriDetails,
+.technical details {
+  margin-top: 10px;
+}
+.iriDetails .row {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.iriDetails code {
+  min-width: 0;
+}
+.technical details p {
+  font: 0.95rem/1.5 system-ui, sans-serif;
+  margin-top: 8px;
 }
 .technical {
   margin-top: 9px;
