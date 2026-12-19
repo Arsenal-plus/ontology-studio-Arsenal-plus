@@ -546,6 +546,8 @@ nav button[aria-pressed="true"]:after {
   margin-left: -7px;
 }
 main {
+  /* Keep absolutely positioned screen-reader labels inside the scroller. */
+  position: relative;
   flex: 1;
   overflow: auto;
   min-height: 0;
