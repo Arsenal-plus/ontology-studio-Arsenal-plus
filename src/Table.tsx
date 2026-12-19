@@ -1,3 +1,4 @@
+import { visibleFact } from "./businessView";
 import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import {
   ArrowRight,
@@ -394,6 +395,7 @@ function RowDialog({
 
 export function StatementTable({
   m,
+  view = m,
   mode,
   switchMode,
   open,
@@ -402,6 +404,7 @@ export function StatementTable({
   setTableEditing,
 }: {
   m: Model;
+  view?: Model;
   mode: Mode;
   switchMode: (mode: Mode) => void;
   open: (id: string) => void;
@@ -421,10 +424,12 @@ export function StatementTable({
   const [page, go] = useState(0);
   const result = useMemo(() => {
     const needle = norm(query);
-    return !needle
-      ? c[mode]
-      : c[mode].filter((r) => norm(r.cells.join(" ")).includes(needle));
-  }, [c, mode, query]);
+    return c[mode].filter((r) => {
+      if (r.relation && !view.itemMap.has(r.relation.id)) return false;
+      if (r.row && !visibleFact(m, view, r.row)) return false;
+      return !needle || norm(r.cells.join(" ")).includes(needle);
+    });
+  }, [c, m, view, mode, query]);
   const size = 50,
     current = Math.min(page, Math.max(0, Math.ceil(result.length / size) - 1));
   useEffect(() => {

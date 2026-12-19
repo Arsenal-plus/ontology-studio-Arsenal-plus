@@ -1969,3 +1969,28 @@ footer .shortPrivacy,
     flex: 1 1 100%;
   }
 }
+
+.technical-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 12px 5px;
+  font-size: 0.81rem;
+  color: var(--sub);
+  cursor: pointer;
+}
+.technical-toggle input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: #075495;
+}
+.props .field-key {
+  display: block;
+  background: none;
+  font: 0.75rem/1.5 monospace;
+  color: var(--sub);
+  padding: 0;
+  overflow-wrap: anywhere;
+}
